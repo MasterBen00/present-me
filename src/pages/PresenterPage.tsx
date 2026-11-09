@@ -7,6 +7,7 @@ import { navigate } from "../lib/nav";
 import { clearToken, getToken, setToken } from "../lib/storage";
 import { useSession } from "../lib/useSession";
 import { useDocumentTitle } from "../lib/title";
+import { forgetRecent, recordRecent, refreshRecent } from "../lib/recent";
 
 function Screen({ title, text, home = true }: { title: string; text?: string; home?: boolean }) {
   return (
@@ -58,8 +59,14 @@ function Presenter({ code, token }: { code: string; token: string }) {
         if (dead) return;
         setInitial(m);
         setCheck("ok");
+        recordRecent(m, "presenter");
       },
-      (e) => !dead && setCheck(e instanceof ApiError && e.status === 403 ? "forbidden" : "missing"),
+      (e) => {
+        if (dead) return;
+        const forbidden = e instanceof ApiError && e.status === 403;
+        if (!forbidden) forgetRecent(code);
+        setCheck(forbidden ? "forbidden" : "missing");
+      },
     );
     return () => {
       dead = true;
@@ -90,6 +97,11 @@ function Live({ code, token, initial }: { code: string; token: string; initial: 
   useEffect(() => {
     if (s.meta) setLocal(s.meta);
   }, [s.meta]);
+  // Keep the recent list's title and expiry current.
+  useEffect(() => refreshRecent(local), [local]);
+  useEffect(() => {
+    if (s.ended?.deleted) forgetRecent(code);
+  }, [s.ended, code]);
   metaRef.current = local;
 
   // Fallback: report a PDF page count if it wasn't known at upload.
@@ -138,6 +150,7 @@ function Live({ code, token, initial }: { code: string; token: string; initial: 
           api.remove(code, token).then(
             () => {
               clearToken(code);
+              forgetRecent(code);
               navigate("/");
             },
             (e) => alert(e instanceof Error ? e.message : "Failed"),

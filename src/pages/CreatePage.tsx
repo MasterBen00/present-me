@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "../lib/api";
 import { EASE_OUT, enter, stagger, swap } from "../lib/motion";
@@ -8,6 +8,9 @@ import { setToken } from "../lib/storage";
 import { SiteFooter } from "../components/SiteFooter";
 import { Switch } from "../components/Switch";
 import { useDocumentTitle } from "../lib/title";
+import { useRecent } from "../lib/recent";
+import { History } from "../components/icons";
+import { RecentDialog } from "../components/RecentDialog";
 
 const CODE_LENGTH = 6;
 
@@ -25,6 +28,9 @@ function normalizeCode(raw: string): string {
 export function CreatePage() {
   useDocumentTitle(null);
   const [title, setTitle] = useState("");
+  const [recentOpen, setRecentOpen] = useState(false);
+  const recent = useRecent();
+  const closeRecent = useCallback(() => setRecentOpen(false), []);
   const [deleteOnEnd, setDeleteOnEnd] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -65,10 +71,25 @@ export function CreatePage() {
       >
         <motion.header variants={enter} className="mb-2 flex items-center gap-3">
           <Logo />
-          <div>
+          <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-semibold tracking-tight text-fg">Present Me</h1>
             <p className="text-sm text-muted">Present live. Viewers follow every slide.</p>
           </div>
+          <button
+            type="button"
+            onClick={() => setRecentOpen(true)}
+            aria-haspopup="dialog"
+            title="Recent presentations"
+            className="relative inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-surface-2 px-3 text-sm font-medium text-fg-2 shadow-[0_0_0_1px_var(--line)] hover:bg-surface-3 hover:text-fg"
+          >
+            <History />
+            <span className="hidden sm:inline">Recent</span>
+            {recent.length > 0 && (
+              <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-indigo-500 px-1.5 text-[11px] leading-5 font-semibold text-white tabular-nums">
+                {recent.length}
+              </span>
+            )}
+          </button>
         </motion.header>
 
         <motion.form variants={enter} onSubmit={create} className={card}>
@@ -132,6 +153,7 @@ export function CreatePage() {
           <SiteFooter />
         </motion.div>
       </motion.main>
+      <RecentDialog open={recentOpen} onClose={closeRecent} />
     </div>
   );
 }

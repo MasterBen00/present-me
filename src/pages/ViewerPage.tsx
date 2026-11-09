@@ -11,6 +11,7 @@ import { navigate } from "../lib/nav";
 import { flatten, slideIndex } from "../lib/slides";
 import { useSession } from "../lib/useSession";
 import { useDocumentTitle } from "../lib/title";
+import { forgetRecent, recordRecent, refreshRecent } from "../lib/recent";
 
 function Screen({ title, text }: { title: string; text?: string }) {
   return (
@@ -48,8 +49,16 @@ export function ViewerPage({ code }: { code: string }) {
   useEffect(() => {
     let dead = false;
     api.get(code).then(
-      () => !dead && setProbe("ok"),
-      (e) => !dead && setProbe(e instanceof ApiError && e.status === 410 ? "expired" : "missing"),
+      (meta) => {
+        if (dead) return;
+        recordRecent(meta, "viewer");
+        setProbe("ok");
+      },
+      (e) => {
+        if (dead) return;
+        forgetRecent(code);
+        setProbe(e instanceof ApiError && e.status === 410 ? "expired" : "missing");
+      },
     );
     return () => {
       dead = true;
@@ -74,6 +83,12 @@ const IDLE_MS = 2500;
 function Viewer({ code }: { code: string }) {
   const s = useSession(code, null);
   useDocumentTitle(s.meta ? `${s.meta.title} · Live` : "Live presentation");
+  useEffect(() => {
+    if (s.meta) refreshRecent(s.meta);
+  }, [s.meta]);
+  useEffect(() => {
+    if (s.ended?.deleted) forgetRecent(code);
+  }, [s.ended, code]);
   const rootRef = useRef<HTMLDivElement>(null);
   const [fs, setFs] = useState(false);
   const [awake, setAwake] = useState(true);

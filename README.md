@@ -2,7 +2,7 @@
 
 Live presentations on Cloudflare with no accounts. Upload a deck and you get a private **presenter link** to control it. Viewers open a **view-only link** (a 6-character code) and follow your slides in real time.
 
-- Supports PDF, images, video, YouTube links and PPTX (converted to PDF by LibreOffice in a Cloudflare Container).
+- Supports PDF, images, video, YouTube links and PPTX. PPTX slides are drawn in each viewer's browser with [pptx-glimpse](https://github.com/hirokisakabe/pptx-glimpse), so nothing is converted on the server and it runs on the **Workers Free plan**.
 - Sessions are kept for **30 days**. The presenter can choose to delete everything when the presentation ends.
 - Presenter link: `/p/{code}/{token}`, where `token = HMAC-SHA256(SERVER_SECRET, code)`. It is derived from the code, so nothing extra is stored, but viewers can't compute it.
 
@@ -14,7 +14,6 @@ Live presentations on Cloudflare with no accounts. Upload a deck and you get a p
 | API (`worker/index.ts`, Hono)                                                   | Worker                               |
 | Per-session state, WebSocket sync, 30-day expiry alarm (`worker/session-do.ts`) | Durable Object (SQLite, hibernation) |
 | Uploaded files `sessions/{code}/…`                                              | R2                                   |
-| PPTX → PDF (`container/`)                                                       | Containers                           |
 | Brute-force protection on codes                                                 | Rate limiting binding                |
 
 ## Local development
@@ -26,7 +25,6 @@ pnpm dev                         # http://localhost:5173
 ```
 
 - Uploads go through the Worker locally, so no R2 keys are needed.
-- PPTX conversion needs Docker. Set `"dev": { "enable_containers": true }` in `wrangler.jsonc` to try it.
 - To test expiry, set `SESSION_TTL_SECONDS=10` in `.dev.vars` and restart.
 
 Tests and checks:
@@ -49,10 +47,17 @@ vp check
    - Run `wrangler secret put R2_ACCESS_KEY_ID` and `wrangler secret put R2_SECRET_ACCESS_KEY`.
    - Add a CORS rule on the bucket allowing `PUT` from your domain with the `Content-Type` header.
 3. Add an R2 lifecycle rule as a backstop: delete objects with prefix `sessions/` after 31 days. Sessions purge themselves at 30 days via a Durable Object alarm.
-4. Deploy (this needs Docker to build the PPTX container image):
+4. Deploy:
    ```bash
    pnpm run deploy
    ```
+
+## PPTX notes
+
+- Only `.pptx` is supported. Old binary `.ppt` files must be re-saved as `.pptx` or exported as PDF.
+- The presenter's browser counts the slides when uploading. Each viewer renders the current slide to SVG (shown through `<img>`, so nothing in the deck can run scripts) and pre-renders the next one.
+- Rendering is approximate. Animations and transitions aren't supported, and fonts the viewer doesn't have are substituted. For exact layout, upload a PDF export instead.
+- pptx-glimpse (~790 KB) is loaded only when a deck contains a PPTX.
 
 ## How it works
 

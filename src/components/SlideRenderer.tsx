@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DeckItem, MediaState } from "../../shared/protocol";
 import { fileUrl } from "../lib/api";
 import { getPdf } from "../lib/pdf";
+import { renderPptxSlide } from "../lib/pptx";
 
 export interface SlideRendererProps {
   code: string;
@@ -37,19 +38,14 @@ export function SlideRenderer(props: SlideRendererProps) {
   const { item, thumb } = props;
   if (item.status !== "ready") {
     return (
-      <Placeholder>
-        {item.status === "error"
-          ? (item.error ?? "Error")
-          : item.status === "converting"
-            ? "Converting…"
-            : "Uploading…"}
-      </Placeholder>
+      <Placeholder>{item.status === "error" ? (item.error ?? "Error") : "Uploading…"}</Placeholder>
     );
   }
   switch (item.type) {
     case "pdf":
-    case "pptx":
       return <PdfSlide key={item.id} {...props} />;
+    case "pptx":
+      return <PptxSlide key={item.id} {...props} />;
     case "image":
       return (
         <img
@@ -152,6 +148,42 @@ function PdfSlide({ code, item, page, onPdfPages }: SlideRendererProps) {
     <div ref={boxRef} className="flex h-full w-full items-center justify-center overflow-hidden">
       {err ? <Placeholder>{err}</Placeholder> : <canvas ref={canvasRef} className="bg-white" />}
     </div>
+  );
+}
+
+function PptxSlide({ code, item, page, thumb }: SlideRendererProps) {
+  const url = fileUrl(code, item);
+  const slide = Math.max(1, Math.min(page, item.pages || page));
+  const [shown, setShown] = useState<{ slide: number; src: string } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    let dead = false;
+    renderPptxSlide(url, slide).then(
+      (src) => {
+        if (dead) return;
+        setErr(null);
+        setShown({ slide, src });
+      },
+      (e: unknown) => !dead && setErr(e instanceof Error ? e.message : "Render failed"),
+    );
+    // Warm the next slide so advancing is instant.
+    if (!thumb && slide < item.pages) renderPptxSlide(url, slide + 1).catch(() => {});
+    return () => {
+      dead = true;
+    };
+  }, [url, slide, item.pages, thumb]);
+
+  if (err) return <Placeholder>{err}</Placeholder>;
+  // Keep the previous slide visible until the next one is ready.
+  if (!shown) return <Placeholder>{thumb ? "" : "Rendering slide…"}</Placeholder>;
+  return (
+    <img
+      src={shown.src}
+      alt={`${item.name}, slide ${shown.slide}`}
+      className="h-full w-full object-contain"
+      draggable={false}
+    />
   );
 }
 

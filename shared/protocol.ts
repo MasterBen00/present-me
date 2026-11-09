@@ -1,21 +1,19 @@
 // Shared types between the Worker and the React app.
 
 export type ItemType = "pdf" | "image" | "video" | "youtube" | "pptx";
-export type ItemStatus = "uploading" | "converting" | "ready" | "error";
+export type ItemStatus = "uploading" | "ready" | "error";
 
 export interface DeckItem {
   id: string;
   type: ItemType;
   name: string;
   status: ItemStatus;
-  /** Number of pages (pdf / converted pptx). 1 for image, video and youtube. 0 = unknown yet. */
+  /** Number of pages/slides (pdf, pptx). 1 for image, video and youtube. 0 = unknown yet. */
   pages: number;
   size?: number;
   contentType?: string;
   /** YouTube video id (type === "youtube"). */
   youtubeId?: string;
-  /** True once a pptx has a converted PDF available. */
-  hasPdf?: boolean;
   error?: string;
 }
 
@@ -78,7 +76,8 @@ export const LIMITS: Record<Exclude<ItemType, "youtube">, { maxBytes: number; mi
   pdf: { maxBytes: 50 * 1024 * 1024, mime: /^application\/pdf$/ },
   pptx: {
     maxBytes: 50 * 1024 * 1024,
-    mime: /^application\/vnd\.openxmlformats-officedocument\.presentationml\.presentation$|^application\/vnd\.ms-powerpoint$/,
+    // .pptx only; legacy binary .ppt can't be rendered in the browser.
+    mime: /^application\/vnd\.openxmlformats-officedocument\.presentationml\.presentation$/,
   },
   image: { maxBytes: 20 * 1024 * 1024, mime: /^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/ },
   video: { maxBytes: 500 * 1024 * 1024, mime: /^video\/(mp4|webm|ogg|quicktime)$/ },

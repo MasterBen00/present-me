@@ -2,9 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionMeta } from "../../shared/protocol";
 import { Editor } from "../components/Editor";
 import { PresentView } from "../components/PresentView";
-import { api, ApiError, fileUrl } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import { navigate } from "../lib/nav";
-import { getPdf } from "../lib/pdf";
 import { clearToken, getToken, setToken } from "../lib/storage";
 import { useSession } from "../lib/useSession";
 
@@ -90,29 +89,11 @@ function Live({ code, token, initial }: { code: string; token: string; initial: 
   }, [s.meta]);
   metaRef.current = local;
 
-  // Report page count for converted pptx once PDF.js can open it.
+  // Fallback: report a PDF page count if it wasn't known at upload.
   const tried = useRef(new Set<string>());
-  useEffect(() => {
-    for (const it of local.items) {
-      if (
-        it.type === "pptx" &&
-        it.status === "ready" &&
-        it.pages === 0 &&
-        !tried.current.has(it.id)
-      ) {
-        tried.current.add(it.id);
-        getPdf(fileUrl(code, it))
-          .then((d) => api.updateItem(code, token, it.id, { pages: d.numPages }))
-          .then(() => api.getAdmin(code, token))
-          .then(setLocal)
-          .catch(() => tried.current.delete(it.id));
-      }
-    }
-  }, [local.items, code, token]);
-
   const reportPages = (itemId: string, pages: number) => {
     const it = metaRef.current.items.find((i) => i.id === itemId);
-    if (it && it.type === "pptx" && it.pages !== pages && !tried.current.has(itemId)) {
+    if (it && it.type === "pdf" && it.pages !== pages && !tried.current.has(itemId)) {
       tried.current.add(itemId);
       api
         .updateItem(code, token, itemId, { pages })

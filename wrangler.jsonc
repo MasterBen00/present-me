@@ -25,27 +25,12 @@
   "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "present-me-decks" }],
 
   "durable_objects": {
-    "bindings": [
-      { "name": "SESSION", "class_name": "Session" },
-      { "name": "PPTX_CONVERTER", "class_name": "PptxConverter" },
-    ],
+    "bindings": [{ "name": "SESSION", "class_name": "Session" }],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Session", "PptxConverter"] }],
-
-  "containers": [
-    {
-      "class_name": "PptxConverter",
-      "image": "./container/Dockerfile",
-      "instance_type": "standard",
-      "max_instances": 3,
-    },
-  ],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Session"] }],
 
   "ratelimits": [
     { "name": "CREATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
     { "name": "LOOKUP_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } },
   ],
-
-  // Containers need Docker locally. Off by default in dev: PPTX uploads will show a conversion error.
-  "dev": { "enable_containers": false },
 }

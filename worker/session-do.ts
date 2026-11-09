@@ -10,7 +10,7 @@ import {
   type UpdateSessionRequest,
 } from "../shared/protocol";
 import type { Env } from "./env";
-import { itemKey, pdfKey, purgePrefix } from "./r2";
+import { itemKey, purgePrefix } from "./r2";
 
 type Role = "presenter" | "viewer";
 
@@ -99,7 +99,7 @@ export class Session extends DurableObject<Env> {
     if (idx < 0) return null;
     const currentId = meta.items[this.state.itemIndex]?.id;
     meta.items.splice(idx, 1);
-    await this.env.BUCKET.delete([itemKey(meta.code, id), pdfKey(meta.code, id)]);
+    await this.env.BUCKET.delete(itemKey(meta.code, id));
     await this.followItem(currentId === id ? undefined : currentId, idx);
     await this.saveMeta();
     return meta;

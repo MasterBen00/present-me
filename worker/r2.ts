@@ -3,7 +3,6 @@ import type { Env } from "./env";
 
 export const sessionPrefix = (code: string) => `sessions/${code}/`;
 export const itemKey = (code: string, itemId: string) => `${sessionPrefix(code)}${itemId}`;
-export const pdfKey = (code: string, itemId: string) => `${sessionPrefix(code)}${itemId}.pdf`;
 
 export function canPresign(env: Env): boolean {
   return Boolean(

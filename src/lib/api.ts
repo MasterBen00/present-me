@@ -63,8 +63,7 @@ export const api = {
 };
 
 export function fileUrl(code: string, item: DeckItem): string {
-  const base = `${s(code)}/files/${item.id}`;
-  return item.type === "pptx" ? `${base}?format=pdf` : base;
+  return `${s(code)}/files/${item.id}`;
 }
 
 export function uploadFile(

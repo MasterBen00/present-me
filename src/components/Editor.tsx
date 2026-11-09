@@ -4,18 +4,13 @@ import { LIMITS } from "../../shared/protocol";
 import type { DeckItem, ItemType, SessionMeta } from "../../shared/protocol";
 import { api, uploadFile } from "../lib/api";
 import { countPdfPages } from "../lib/pdf";
+import { countPptxSlides } from "../lib/pptx";
 import { navigate } from "../lib/nav";
 
 function inferType(f: File): ItemType | null {
   const ext = f.name.split(".").pop()?.toLowerCase() ?? "";
   if (f.type === "application/pdf" || ext === "pdf") return "pdf";
-  if (
-    f.type.includes("presentationml") ||
-    f.type === "application/vnd.ms-powerpoint" ||
-    ext === "pptx" ||
-    ext === "ppt"
-  )
-    return "pptx";
+  if (f.type.includes("presentationml") || ext === "pptx") return "pptx";
   if (
     f.type.startsWith("image/") ||
     ["png", "jpg", "jpeg", "gif", "webp", "avif", "svg"].includes(ext)
@@ -25,6 +20,12 @@ function inferType(f: File): ItemType | null {
     return "video";
   return null;
 }
+
+/** Some systems report an empty MIME type for these. */
+const FALLBACK_MIME: Partial<Record<ItemType, string>> = {
+  pdf: "application/pdf",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+};
 
 const fmtSize = (n?: number) =>
   n == null
@@ -101,13 +102,26 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
     if (!type || type === "youtube") return addError(`${file.name}: unsupported file type`);
     if (file.size > LIMITS[type].maxBytes)
       return addError(`${file.name}: too large (max ${fmtSize(LIMITS[type].maxBytes)})`);
+    if (file.name.toLowerCase().endsWith(".ppt"))
+      return addError(`${file.name}: old .ppt files aren't supported, save it as .pptx or PDF`);
     let id: string | null = null;
     try {
+      // Count slides before uploading so an unreadable deck fails fast.
+      let pptxSlides: number | undefined;
+      if (type === "pptx") {
+        try {
+          pptxSlides = await countPptxSlides(file);
+        } catch {
+          return addError(
+            `${file.name}: this presentation couldn't be read, try exporting it as PDF`,
+          );
+        }
+      }
       const r = await api.addItem(code, token, {
         type,
         name: file.name,
         size: file.size,
-        contentType: file.type || undefined,
+        contentType: file.type || FALLBACK_MIME[type],
       });
       id = r.item.id;
       const itemId = id;
@@ -118,7 +132,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
           setUploads((u) => (u[itemId] ? { ...u, [itemId]: { ...u[itemId], progress: p } } : u)),
         );
       }
-      const pages = type === "pdf" ? await countPdfPages(file) : undefined;
+      const pages = type === "pdf" ? await countPdfPages(file) : pptxSlides;
       await api.completeItem(code, token, itemId, pages != null ? { pages } : {});
       setUploads((u) => {
         const { [itemId]: _, ...rest } = u;
@@ -201,11 +215,13 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
           Uploading{up ? ` ${Math.round(up.progress * 100)}%` : "…"}
         </span>
       );
-    if (it.status === "converting") return <span className="text-amber-300">Converting…</span>;
     if (it.status === "error")
       return <span className="text-red-400">Error{it.error ? `: ${it.error}` : ""}</span>;
     return (
-      <span className="text-emerald-400">Ready{it.pages > 1 ? ` · ${it.pages} pages` : ""}</span>
+      <span className="text-emerald-400">
+        Ready
+        {it.pages > 1 ? ` · ${it.pages} ${it.type === "pptx" ? "slides" : "pages"}` : ""}
+      </span>
     );
   };
 
@@ -269,7 +285,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
               type="file"
               multiple
               hidden
-              accept=".pdf,.pptx,.ppt,image/*,video/*"
+              accept=".pdf,.pptx,image/*,video/*"
               onChange={(e) => {
                 onFiles(e.target.files);
                 e.target.value = "";

@@ -14,13 +14,11 @@ import {
   type UpdateSessionRequest,
 } from "../shared/protocol";
 import { adminToken, generateCode, normalizeCode, verifyAdmin } from "./auth";
-import { convertPptx } from "./converter";
 import { parseYouTubeId } from "./youtube";
 import { ttlMs, type Env } from "./env";
-import { canPresign, itemKey, pdfKey, presignPut, serveObject } from "./r2";
+import { canPresign, itemKey, presignPut, serveObject } from "./r2";
 
 export { Session } from "./session-do";
-export { PptxConverter } from "./converter";
 
 type Vars = { code: string };
 type C = Context<{ Bindings: Env; Variables: Vars }>;
@@ -261,25 +259,11 @@ app.post("/api/sessions/:code/items/:id/complete", async (c) => {
   }
 
   const body = (await c.req.json<CompleteItemRequest>().catch(() => null)) ?? {};
+  // PDF and PPTX page counts are computed in the presenter's browser.
   const pages =
-    item.type === "pdf"
-      ? Math.max(0, Math.trunc(Number(body.pages) || 0))
-      : item.type === "pptx"
-        ? 0
-        : 1;
-
-  if (item.type === "pptx") {
-    const updated = await stub.updateItem(item.id, { status: "converting", size: head.size });
-    c.executionCtx.waitUntil(
-      convertPptx(c.env, code, item.id).then((error) =>
-        stub.updateItem(
-          item.id,
-          error ? { status: "error", error } : { status: "ready", hasPdf: true },
-        ),
-      ),
-    );
-    return c.json(updated);
-  }
+    item.type === "pdf" || item.type === "pptx"
+      ? Math.min(2000, Math.max(0, Math.trunc(Number(body.pages) || 0)))
+      : 1;
   return c.json(await stub.updateItem(item.id, { status: "ready", pages, size: head.size }));
 });
 
@@ -318,11 +302,7 @@ app.get("/api/sessions/:code/files/:id", async (c) => {
   const item = meta.items.find((i) => i.id === c.req.param("id"));
   if (!item || item.type === "youtube") return err(c, 404, "File not found");
   const code = c.get("code");
-  const key =
-    item.type === "pptx" && c.req.query("format") === "pdf"
-      ? pdfKey(code, item.id)
-      : itemKey(code, item.id);
-  return serveObject(c.env.BUCKET, key, c.req.raw);
+  return serveObject(c.env.BUCKET, itemKey(code, item.id), c.req.raw);
 });
 
 // ---------- websocket ----------

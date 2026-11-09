@@ -1,11 +1,9 @@
 import type { Session } from "./session-do";
-import type { PptxConverter } from "./converter";
 
 export interface Env {
   ASSETS: Fetcher;
   BUCKET: R2Bucket;
   SESSION: DurableObjectNamespace<Session>;
-  PPTX_CONVERTER: DurableObjectNamespace<PptxConverter>;
   CREATE_LIMITER?: RateLimit;
   LOOKUP_LIMITER?: RateLimit;
 

@@ -15,6 +15,7 @@ import {
 } from "../shared/protocol";
 import { adminToken, generateCode, normalizeCode, verifyAdmin } from "./auth";
 import { parseYouTubeId } from "./youtube";
+import { robotsTxt, serveHtml, sitemapXml } from "./seo";
 import { ttlMs, type Env } from "./env";
 import { canPresign, itemKey, presignPut, serveObject } from "./r2";
 
@@ -325,5 +326,12 @@ app.get("/ws/:code", async (c) => {
 });
 
 app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));
+
+// ---------- pages ----------
+
+app.get("/robots.txt", (c) => robotsTxt(new URL(c.req.url).origin));
+app.get("/sitemap.xml", (c) => sitemapXml(new URL(c.req.url).origin));
+// Everything else that reaches the Worker is a page: serve the SPA with per-request meta.
+app.get("*", (c) => serveHtml(c.req.raw, c.env));
 
 export default app;

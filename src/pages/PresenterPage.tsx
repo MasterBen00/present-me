@@ -6,6 +6,7 @@ import { api, ApiError } from "../lib/api";
 import { navigate } from "../lib/nav";
 import { clearToken, getToken, setToken } from "../lib/storage";
 import { useSession } from "../lib/useSession";
+import { useDocumentTitle } from "../lib/title";
 
 function Screen({ title, text, home = true }: { title: string; text?: string; home?: boolean }) {
   return (
@@ -25,6 +26,7 @@ function Screen({ title, text, home = true }: { title: string; text?: string; ho
 }
 
 export function PresenterPage({ code, pathToken }: { code: string; pathToken: string | null }) {
+  useDocumentTitle("Presenter");
   const token = useMemo(() => pathToken ?? getToken(code), [pathToken, code]);
 
   useEffect(() => {
@@ -80,6 +82,7 @@ function Presenter({ code, token }: { code: string; token: string }) {
 function Live({ code, token, initial }: { code: string; token: string; initial: SessionMeta }) {
   const s = useSession(code, token);
   const [local, setLocal] = useState<SessionMeta>(initial);
+  useDocumentTitle(local.title);
   const [presenting, setPresenting] = useState(false);
   const metaRef = useRef(local);
 

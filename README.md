@@ -52,6 +52,20 @@ vp check
    pnpm run deploy
    ```
 
+## SEO, icons and sharing
+
+- **Domain-agnostic meta:** `index.html` holds `__ORIGIN__` placeholders. Page requests run through the Worker ([worker/seo.ts](worker/seo.ts)), which fills in the serving domain for the canonical, Open Graph and Twitter URLs and the JSON-LD. The same build is correct on workers.dev or any custom domain, with no configuration.
+- **Per-page tags:**
+  - Viewer links (`/v/CODE`) get the presentation's title in their title and social preview, and are sent with `X-Robots-Tag: noindex`.
+  - Presenter links (`/p/…`) are `noindex` and never reveal session details.
+  - `robots.txt` and `sitemap.xml` are generated per domain.
+- **Static files skip the Worker:** bundles, icons and images are listed as exclusions in `run_worker_first` in `wrangler.jsonc`.
+- **Icons and the social card:** the sources live in `brand/` (`mark.svg`, `maskable.svg`, `og.svg`). After editing them, regenerate the PNGs in `public/`:
+  ```bash
+  node scripts/generate-icons.mjs
+  ```
+  It uses macOS's Arial by default; pass other `.ttf` paths as arguments on other systems.
+
 ## PPTX notes
 
 - Only `.pptx` is supported. Old binary `.ppt` files must be re-saved as `.pptx` or exported as PDF.

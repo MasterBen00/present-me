@@ -8,7 +8,11 @@ import { countPdfPages } from "../lib/pdf";
 import { countPptxSlides } from "../lib/pptx";
 import { EASE_OUT, springFast } from "../lib/motion";
 import { navigate } from "../lib/nav";
+import { Backdrop, glass } from "./Backdrop";
 import { CopyButton } from "./CopyButton";
+import { ArrowDown, ArrowUp, Clock, Lock, Play, Trash, Upload, X, YouTube } from "./icons";
+import { SlideRenderer } from "./SlideRenderer";
+import { Switch } from "./Switch";
 
 function inferType(f: File): ItemType | null {
   const ext = f.name.split(".").pop()?.toLowerCase() ?? "";
@@ -30,14 +34,11 @@ const FALLBACK_MIME: Partial<Record<ItemType, string>> = {
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 
-/** Soft hairline + shadow instead of a solid border. */
-const ring = "shadow-[0_0_0_1px_rgba(148,163,184,0.12),0_8px_24px_-12px_rgba(0,0,0,0.6)]";
-
 const fmtSize = (n?: number) =>
   n == null
     ? ""
     : n > 1048576
-      ? `${(n / 1048576).toFixed(1)} MB`
+      ? `${(n / 1048576).toFixed(n >= 10 * 1048576 ? 0 : 1)} MB`
       : `${Math.max(1, Math.round(n / 1024))} KB`;
 
 interface UploadState {
@@ -198,16 +199,16 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
     }
   };
 
-  const statusBadge = (it: DeckItem, up?: UploadState) => {
-    if (up?.error) return <span className="text-red-400">Error: {up.error}</span>;
+  const status = (it: DeckItem, up?: UploadState) => {
+    if (up?.error) return <span className="text-rose-400">Failed: {up.error}</span>;
     if (it.status === "uploading")
       return (
-        <span className="text-amber-300">
+        <span className="text-amber-300 tabular-nums">
           Uploading{up ? ` ${Math.round(up.progress * 100)}%` : "…"}
         </span>
       );
     if (it.status === "error")
-      return <span className="text-red-400">Error{it.error ? `: ${it.error}` : ""}</span>;
+      return <span className="text-rose-400">Error{it.error ? `: ${it.error}` : ""}</span>;
     return (
       <span className="text-emerald-400">
         Ready
@@ -216,51 +217,60 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
     );
   };
 
-  const readyCount = meta.items.filter((i) => i.status === "ready").length;
+  const ready = meta.items.filter((i) => i.status === "ready");
+  const slideCount = ready.reduce(
+    (n, i) => n + (i.type === "pdf" || i.type === "pptx" ? Math.max(1, i.pages) : 1),
+    0,
+  );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6">
-      <header className="flex flex-wrap items-center gap-3">
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          onBlur={saveTitle}
-          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-          aria-label="Title"
-          className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-2xl font-bold outline-none hover:border-slate-700 focus:border-indigo-500"
-        />
-        <button
-          onClick={onPresent}
-          disabled={readyCount === 0}
-          className="rounded-xl bg-indigo-500 px-5 py-2.5 font-medium text-white shadow-[0_8px_24px_-8px_oklch(0.55_0.2_275/0.7)] hover:bg-indigo-400 disabled:opacity-40 disabled:shadow-none"
-        >
-          Start presenting
-        </button>
+    <div className="relative min-h-full bg-[#070a18] text-slate-200">
+      <Backdrop />
+
+      {/* ── Top bar ───────────────────────────────────────── */}
+      <header className="sticky top-0 z-20 border-b border-white/5 bg-[#070a18]/70 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
+          <button
+            onClick={() => navigate("/")}
+            title="Home"
+            aria-label="Home"
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-[0_8px_20px_-8px_oklch(0.55_0.2_275/0.9)]"
+          >
+            <img src="/favicon.svg" alt="" className="size-9 rounded-xl" />
+          </button>
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onBlur={saveTitle}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            aria-label="Presentation title"
+            maxLength={120}
+            className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-lg font-semibold text-white outline-none transition-colors duration-150 hover:border-white/10 focus:border-indigo-400 sm:text-xl"
+          />
+          <span className="hidden items-center gap-2 rounded-full bg-white/[0.07] px-3 py-1.5 text-xs sm:inline-flex">
+            <span className="text-slate-400">Code</span>
+            <span className="font-mono font-semibold tracking-widest text-white">{code}</span>
+          </span>
+          <button
+            onClick={onPresent}
+            disabled={ready.length === 0}
+            title={ready.length === 0 ? "Add at least one slide first" : "Start presenting"}
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 text-sm font-semibold text-white shadow-[0_10px_28px_-10px_oklch(0.55_0.2_275/0.9)] hover:from-indigo-400 hover:to-violet-400 disabled:from-slate-700 disabled:to-slate-700 disabled:text-slate-400 disabled:shadow-none"
+          >
+            <Play className="size-3.5" />
+            <span className="hidden sm:inline">Start presenting</span>
+            <span className="sm:hidden">Present</span>
+          </button>
+        </div>
       </header>
 
-      <AnimatePresence initial={false}>
-        {errors.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: -6, filter: "blur(4px)" }}
-            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            exit={{ opacity: 0, filter: "blur(2px)", transition: { duration: 0.12 } }}
-            transition={springFast}
-            role="alert"
-            className="space-y-1 rounded-xl border border-red-900/70 bg-red-950/50 p-3 text-sm text-red-300"
-          >
-            {errors.map((e, i) => (
-              <p key={i}>{e}</p>
-            ))}
-            <button className="underline" onClick={() => setErrors([])}>
-              Dismiss
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-        <section className="space-y-4">
+      <main className="relative mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[1fr_360px]">
+        {/* ── Content ──────────────────────────────────────── */}
+        <section className="min-w-0 space-y-5">
           <div
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && fileRef.current?.click()}
             onDragOver={(e) => {
               e.preventDefault();
               setDrag(true);
@@ -272,14 +282,35 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
               onFiles(e.dataTransfer.files);
             }}
             onClick={() => fileRef.current?.click()}
-            className={`cursor-pointer rounded-2xl border-2 border-dashed p-8 text-center transition-colors ${
+            className={`group relative cursor-pointer overflow-hidden rounded-3xl border-2 border-dashed px-6 py-10 text-center outline-none transition-colors duration-150 focus-visible:border-indigo-400 sm:py-12 ${
               drag
-                ? "border-indigo-400 bg-indigo-950/40"
-                : "border-slate-700 bg-slate-900 hover:border-slate-500"
+                ? "border-indigo-400 bg-indigo-500/10"
+                : "border-white/10 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.05]"
             }`}
           >
-            <p className="font-medium">Drop files here or click to browse</p>
-            <p className="mt-1 text-sm text-slate-400">PDF, PowerPoint, images, videos</p>
+            <div
+              className={`mx-auto flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-[0_12px_32px_-10px_oklch(0.55_0.2_275/0.9)] transition-transform duration-200 ease-[var(--ease-out-strong)] ${
+                drag ? "-translate-y-1" : ""
+              }`}
+            >
+              <Upload className="size-6" />
+            </div>
+            <p className="mt-4 text-lg font-semibold text-white">
+              {drag ? "Drop to add to your deck" : "Drop files to add slides"}
+            </p>
+            <p className="mt-1 text-sm text-slate-400">
+              or{" "}
+              <span className="font-medium text-indigo-300 group-hover:underline">
+                browse your computer
+              </span>
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2 text-xs">
+              {(["pdf", "pptx", "image", "video"] as const).map((t) => (
+                <span key={t} className={`rounded-full px-2.5 py-1 ${TYPE_STYLE[t].chip}`}>
+                  {TYPE_STYLE[t].label} · up to {fmtSize(LIMITS[t].maxBytes)}
+                </span>
+              ))}
+            </div>
             <input
               ref={fileRef}
               type="file"
@@ -298,129 +329,219 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
               e.preventDefault();
               void addYoutube();
             }}
-            className="flex gap-2"
+            className={`flex items-center gap-2 rounded-2xl p-1.5 pl-3 ${glass}`}
           >
+            <YouTube className="size-5 text-red-400" />
             <input
               value={yt}
               onChange={(e) => setYt(e.target.value)}
-              placeholder="Paste a YouTube URL"
-              className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 outline-none focus:border-indigo-500"
+              placeholder="Paste a YouTube link"
+              aria-label="YouTube link"
+              className="min-w-0 flex-1 bg-transparent py-2 text-slate-100 placeholder:text-slate-500 outline-none"
             />
-            <button className="rounded-lg bg-slate-700 px-4 py-2 hover:bg-slate-600">Add</button>
+            <button
+              disabled={!yt.trim()}
+              className="rounded-xl bg-white/10 px-4 py-2 text-sm font-medium text-white hover:bg-white/15 disabled:text-slate-500 disabled:hover:bg-white/10"
+            >
+              Add video
+            </button>
           </form>
 
-          <ul className="space-y-2">
-            {meta.items.length === 0 && (
-              <li className="py-6 text-center text-slate-500">No content yet.</li>
-            )}
-            {/* New items materialize, removed ones fade out quietly, and reordering animates
-                position so you can see where an item went. */}
-            <AnimatePresence initial={false} mode="popLayout">
-              {meta.items.map((it, i) => (
-                <motion.li
-                  key={it.id}
-                  layout="position"
-                  initial={{ opacity: 0, y: 8, filter: "blur(4px)" }}
-                  animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                  exit={{
-                    opacity: 0,
-                    scale: 0.98,
-                    filter: "blur(2px)",
-                    transition: { duration: 0.15, ease: EASE_OUT },
-                  }}
-                  transition={springFast}
-                  className={`flex items-center gap-3 rounded-xl bg-slate-900 p-3 ${ring}`}
+          <AnimatePresence initial={false}>
+            {errors.length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: -6, filter: "blur(4px)" }}
+                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                exit={{ opacity: 0, filter: "blur(2px)", transition: { duration: 0.12 } }}
+                transition={springFast}
+                role="alert"
+                className="flex items-start gap-3 rounded-2xl bg-rose-500/10 p-4 text-sm text-rose-200 shadow-[0_0_0_1px_rgba(244,63,94,0.3)]"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  {errors.map((e, i) => (
+                    <p key={i}>{e}</p>
+                  ))}
+                </div>
+                <button
+                  onClick={() => setErrors([])}
+                  aria-label="Dismiss errors"
+                  className="rounded-lg p-1 text-rose-300 hover:bg-white/10"
                 >
-                  <span className="w-6 text-center text-sm text-slate-500">{i + 1}</span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{it.name}</p>
-                    <p className="text-xs text-slate-400">
-                      <span className="uppercase">{it.type}</span>
-                      {it.size ? ` · ${fmtSize(it.size)}` : ""} · {statusBadge(it, uploads[it.id])}
-                    </p>
-                    {it.status === "uploading" && uploads[it.id] && !uploads[it.id].error && (
-                      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-slate-800">
-                        <div
-                          className="h-full origin-left rounded-full bg-indigo-400 transition-transform duration-200 ease-linear"
-                          style={{ transform: `scaleX(${uploads[it.id].progress})` }}
-                        />
-                      </div>
-                    )}
-                  </div>
-                  <button
-                    onClick={() => move(i, -1)}
-                    disabled={i === 0}
-                    aria-label="Move up"
-                    className="rounded px-2 py-1 hover:bg-slate-800 disabled:opacity-30"
-                  >
-                    ↑
-                  </button>
-                  <button
-                    onClick={() => move(i, 1)}
-                    disabled={i === meta.items.length - 1}
-                    aria-label="Move down"
-                    className="rounded px-2 py-1 hover:bg-slate-800 disabled:opacity-30"
-                  >
-                    ↓
-                  </button>
-                  <button
-                    onClick={() => remove(it.id)}
-                    aria-label="Delete"
-                    className="rounded px-2 py-1 text-red-400 hover:bg-slate-800"
-                  >
-                    ✕
-                  </button>
-                </motion.li>
-              ))}
-            </AnimatePresence>
-          </ul>
+                  <X />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <div>
+            <div className="mb-3 flex items-baseline justify-between px-1">
+              <h2 className="font-semibold text-white">Your deck</h2>
+              <p className="text-sm text-slate-400 tabular-nums">
+                {meta.items.length} item{meta.items.length === 1 ? "" : "s"} · {slideCount} slide
+                {slideCount === 1 ? "" : "s"}
+              </p>
+            </div>
+
+            {meta.items.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-white/10 px-6 py-10 text-center">
+                <p className="text-slate-300">Nothing here yet</p>
+                <p className="mt-1 text-sm text-slate-500">
+                  Add a PDF or PowerPoint above. Images, videos and YouTube links become single
+                  slides.
+                </p>
+              </div>
+            ) : (
+              <ul className="space-y-2">
+                {/* New items materialize, removed ones fade out quietly, and reordering animates
+                    position so you can see where an item went. */}
+                <AnimatePresence initial={false} mode="popLayout">
+                  {meta.items.map((it, i) => {
+                    const up = uploads[it.id];
+                    return (
+                      <motion.li
+                        key={it.id}
+                        layout="position"
+                        initial={{ opacity: 0, y: 8, filter: "blur(4px)" }}
+                        animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                        exit={{
+                          opacity: 0,
+                          scale: 0.98,
+                          filter: "blur(2px)",
+                          transition: { duration: 0.15, ease: EASE_OUT },
+                        }}
+                        transition={springFast}
+                        className={`flex items-center gap-3 rounded-2xl p-2 pr-3 ${glass}`}
+                      >
+                        <div className="relative aspect-video w-24 shrink-0 overflow-hidden rounded-xl bg-black sm:w-32">
+                          {it.status === "ready" ? (
+                            <SlideRenderer code={code} item={it} page={1} role="viewer" thumb />
+                          ) : (
+                            <div className="flex h-full items-center justify-center text-slate-600">
+                              <Upload />
+                            </div>
+                          )}
+                          <span className="absolute top-1 left-1 rounded-md bg-black/70 px-1.5 text-[11px] font-medium text-white tabular-nums">
+                            {i + 1}
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium text-white">{it.name}</p>
+                          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+                            <span
+                              className={`rounded-full px-2 py-0.5 ${TYPE_STYLE[it.type].chip}`}
+                            >
+                              {TYPE_STYLE[it.type].label}
+                            </span>
+                            {it.size ? <span>{fmtSize(it.size)}</span> : null}
+                            {status(it, up)}
+                          </p>
+                          {it.status === "uploading" && up && !up.error && (
+                            <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10">
+                              <div
+                                className="h-full origin-left rounded-full bg-gradient-to-r from-indigo-400 to-violet-400 transition-transform duration-200 ease-linear"
+                                style={{ transform: `scaleX(${up.progress})` }}
+                              />
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex shrink-0 flex-col gap-0.5 sm:flex-row sm:gap-1">
+                          <button
+                            onClick={() => move(i, -1)}
+                            disabled={i === 0}
+                            aria-label="Move up"
+                            className={iconBtn}
+                          >
+                            <ArrowUp />
+                          </button>
+                          <button
+                            onClick={() => move(i, 1)}
+                            disabled={i === meta.items.length - 1}
+                            aria-label="Move down"
+                            className={iconBtn}
+                          >
+                            <ArrowDown />
+                          </button>
+                        </div>
+                        <button
+                          onClick={() => remove(it.id)}
+                          aria-label={`Remove ${it.name}`}
+                          className={`${iconBtn} hover:!bg-rose-500/15 hover:!text-rose-300`}
+                        >
+                          <Trash />
+                        </button>
+                      </motion.li>
+                    );
+                  })}
+                </AnimatePresence>
+              </ul>
+            )}
+          </div>
         </section>
 
-        <aside className="space-y-4">
-          <div className={`space-y-3 rounded-2xl bg-slate-900/70 p-4 ${ring}`}>
-            <h2 className="text-sm font-semibold text-slate-300">Share with viewers</h2>
-            <p className="text-center font-mono text-5xl font-bold tracking-[0.2em]">{code}</p>
-            {qr && (
-              <img
-                src={qr}
-                alt="QR code for the viewer link"
-                className="mx-auto size-48 rounded-lg bg-white"
-              />
-            )}
-            <p className="break-all text-center text-xs text-slate-400">{viewerLink}</p>
-            <div className="flex flex-wrap justify-center gap-2">
-              <CopyButton text={viewerLink} label="Copy viewer link" />
-              <CopyButton text={code} label="Copy code" />
+        {/* ── Sidebar ──────────────────────────────────────── */}
+        <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
+          <section className={`rounded-3xl p-5 ${glass}`}>
+            <p className="text-[11px] font-medium tracking-wider text-slate-400 uppercase">
+              Audience joins with
+            </p>
+            <p className="mt-1 bg-gradient-to-r from-white to-indigo-200 bg-clip-text font-mono text-4xl font-bold tracking-[0.18em] text-transparent">
+              {code}
+            </p>
+            <div className="mt-4 flex items-center gap-4">
+              {qr && (
+                <img
+                  src={qr}
+                  alt="QR code for the viewer link"
+                  className="size-28 shrink-0 rounded-xl bg-white p-1.5"
+                />
+              )}
+              <div className="min-w-0 space-y-2">
+                <p className="text-xs break-all text-slate-400">{viewerLink}</p>
+                <div className="flex flex-wrap gap-2">
+                  <CopyButton text={viewerLink} label="Link" />
+                  <CopyButton text={code} label="Code" />
+                </div>
+              </div>
             </div>
-          </div>
+          </section>
 
-          <div className="space-y-2 rounded-2xl border border-amber-900/60 bg-amber-950/30 p-4">
-            <h2 className="text-sm font-semibold text-amber-300">Presenter link</h2>
-            <p className="text-xs text-amber-200/80">
-              Keep private. Anyone with this link can control and delete this presentation.
+          <section className="rounded-3xl bg-amber-500/[0.07] p-5 shadow-[0_0_0_1px_rgba(245,158,11,0.25)]">
+            <p className="flex items-center gap-2 text-sm font-semibold text-amber-200">
+              <Lock /> Your presenter link
             </p>
-            <CopyButton text={presenterLink} label="Copy presenter link" />
-          </div>
+            <p className="mt-1 text-xs text-amber-100/70">
+              This is the only key to control and delete this presentation. Save it somewhere
+              private; there's no account to recover it.
+            </p>
+            <CopyButton text={presenterLink} label="Copy presenter link" className="mt-3" />
+          </section>
 
-          <div className={`space-y-3 rounded-2xl bg-slate-900/70 p-4 text-sm ${ring}`}>
-            <label className="flex cursor-pointer items-start gap-3">
-              <input
-                type="checkbox"
-                checked={meta.deleteOnEnd}
-                onChange={(e) => toggleDelete(e.target.checked)}
-                className="mt-0.5 size-4 accent-indigo-500"
-              />
-              <span>Delete everything when the presentation ends</span>
-            </label>
-            <p className="text-xs text-slate-400">
-              Expires {new Date(meta.expiresAt).toLocaleString()}.
+          <section className={`space-y-4 rounded-3xl p-5 ${glass}`}>
+            <Switch
+              checked={meta.deleteOnEnd}
+              onChange={toggleDelete}
+              label="Delete everything when it ends"
+              hint="Off: viewers can revisit until it expires."
+            />
+            <p className="flex items-center gap-2 text-xs text-slate-400">
+              <Clock className="size-3.5" />
+              Expires{" "}
+              {new Date(meta.expiresAt).toLocaleDateString(undefined, { dateStyle: "medium" })}
             </p>
-            <button onClick={() => navigate("/")} className="text-xs text-slate-400 underline">
-              Home
-            </button>
-          </div>
+          </section>
         </aside>
-      </div>
+      </main>
     </div>
   );
 }
+
+const iconBtn =
+  "inline-flex size-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white disabled:opacity-25 disabled:hover:bg-transparent";
+
+const TYPE_STYLE: Record<DeckItem["type"], { label: string; chip: string }> = {
+  pdf: { label: "PDF", chip: "bg-rose-500/15 text-rose-300" },
+  pptx: { label: "PowerPoint", chip: "bg-orange-500/15 text-orange-300" },
+  image: { label: "Image", chip: "bg-emerald-500/15 text-emerald-300" },
+  video: { label: "Video", chip: "bg-sky-500/15 text-sky-300" },
+  youtube: { label: "YouTube", chip: "bg-red-500/15 text-red-300" },
+};

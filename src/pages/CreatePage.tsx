@@ -5,6 +5,8 @@ import { api } from "../lib/api";
 import { EASE_OUT, enter, stagger, swap } from "../lib/motion";
 import { navigate } from "../lib/nav";
 import { setToken } from "../lib/storage";
+import { Switch } from "../components/Switch";
+import { useDocumentTitle } from "../lib/title";
 
 const CODE_LENGTH = 6;
 
@@ -20,6 +22,7 @@ function normalizeCode(raw: string): string {
 }
 
 export function CreatePage() {
+  useDocumentTitle(null);
   const [title, setTitle] = useState("");
   const [deleteOnEnd, setDeleteOnEnd] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -142,41 +145,6 @@ function Logo() {
         <path d="M10 8.5v3l3-1.5z" fill="currentColor" stroke="none" />
       </svg>
     </div>
-  );
-}
-
-function Switch({
-  checked,
-  onChange,
-  label,
-  hint,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  label: string;
-  hint: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className="flex w-full items-center gap-3 rounded-xl text-left active:!transform-none"
-    >
-      <span
-        className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${checked ? "bg-indigo-500" : "bg-slate-700"}`}
-      >
-        {/* Thumb slides with transform only. */}
-        <span
-          className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ease-[var(--ease-out-strong)] ${checked ? "translate-x-4" : ""}`}
-        />
-      </span>
-      <span>
-        <span className="block text-sm text-slate-200">{label}</span>
-        <span className="block text-xs text-slate-400">{hint}</span>
-      </span>
-    </button>
   );
 }
 

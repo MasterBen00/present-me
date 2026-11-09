@@ -9,6 +9,7 @@ import { EASE_OUT, enter, spring, stagger } from "../lib/motion";
 import { navigate } from "../lib/nav";
 import { flatten, slideIndex } from "../lib/slides";
 import { useSession } from "../lib/useSession";
+import { useDocumentTitle } from "../lib/title";
 
 function Screen({ title, text }: { title: string; text?: string }) {
   return (
@@ -71,6 +72,7 @@ const IDLE_MS = 2500;
 
 function Viewer({ code }: { code: string }) {
   const s = useSession(code, null);
+  useDocumentTitle(s.meta ? `${s.meta.title} · Live` : "Live presentation");
   const rootRef = useRef<HTMLDivElement>(null);
   const [fs, setFs] = useState(false);
   const [awake, setAwake] = useState(true);

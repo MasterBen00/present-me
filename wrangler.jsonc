@@ -8,8 +8,18 @@
 
   // React SPA served as static assets; API + WebSocket routes run the Worker first.
   "assets": {
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/ws/*"],
+    // Pages run through the Worker so meta tags get this domain's absolute URLs (worker/seo.ts).
+    // Static files (hashed bundles, icons, images) skip it.
+    "run_worker_first": [
+      "/*",
+      "!/assets/*",
+      "!/icons/*",
+      "!/og.png",
+      "!/favicon.svg",
+      "!/manifest.webmanifest",
+    ],
   },
 
   "vars": {

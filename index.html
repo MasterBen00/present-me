@@ -2,11 +2,77 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+
+    <!-- Primary. The Worker (worker/seo.ts) fills in __ORIGIN__ with the serving domain and
+         sets per-page titles, so the same build works on any domain. -->
+    <title>Present Me · Live presentations, no sign-up</title>
+    <meta
+      name="description"
+      content="Present slides live and let your audience follow along on any device. Upload PDF, PowerPoint, images, video or YouTube, share a 6-character code, and draw on slides in real time. No accounts."
+    />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="__ORIGIN__/" />
+    <meta name="application-name" content="Present Me" />
+    <meta name="theme-color" content="#070a18" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="format-detection" content="telephone=no" />
+
+    <!-- Icons & PWA -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Present Me</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Present Me" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Present Me" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="__ORIGIN__/" />
+    <meta property="og:title" content="Present Me · Live presentations, no sign-up" />
+    <meta
+      property="og:description"
+      content="Present slides live. Your audience follows every slide, pointer and drawing on their own screen."
+    />
+    <meta property="og:image" content="__ORIGIN__/og.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Present Me: present live, everyone follows. A slide with a live badge and drawings."
+    />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Present Me · Live presentations, no sign-up" />
+    <meta
+      name="twitter:description"
+      content="Present slides live. Your audience follows every slide, pointer and drawing on their own screen."
+    />
+    <meta name="twitter:image" content="__ORIGIN__/og.png" />
+    <meta
+      name="twitter:image:alt"
+      content="Present Me: present live, everyone follows. A slide with a live badge and drawings."
+    />
+
+    <!-- Structured data (rewritten by the Worker with absolute URLs). -->
+    <script type="application/ld+json" id="ld-json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Present Me",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Any",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
   </head>
   <body>
+    <noscript>Present Me needs JavaScript to show live presentations.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

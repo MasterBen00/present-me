@@ -1,6 +1,8 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Backdrop, glass, stageShadow } from "../components/Backdrop";
 import { Maximize, Minimize } from "../components/icons";
+import { InkLayer } from "../components/InkLayer";
 import { SlideRenderer } from "../components/SlideRenderer";
 import { api, ApiError } from "../lib/api";
 import { EASE_OUT, enter, spring, stagger } from "../lib/motion";
@@ -69,26 +71,25 @@ const IDLE_MS = 2500;
 
 function Viewer({ code }: { code: string }) {
   const s = useSession(code, null);
-  const stageRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [fs, setFs] = useState(false);
   const [awake, setAwake] = useState(true);
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  // Controls fade out after a few idle seconds so the slide gets the whole screen.
+  // In full screen the controls fade out after a few idle seconds.
   const wake = useCallback(() => {
     setAwake(true);
     clearTimeout(idle.current);
     idle.current = setTimeout(() => setAwake(false), IDLE_MS);
   }, []);
   useEffect(() => {
-    // Starts visible; just arm the first idle timer.
     idle.current = setTimeout(() => setAwake(false), IDLE_MS);
     return () => clearTimeout(idle.current);
   }, []);
 
   const toggleFs = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen();
-    else void stageRef.current?.requestFullscreen();
+    else void rootRef.current?.requestFullscreen();
   }, []);
 
   useEffect(() => {
@@ -124,99 +125,175 @@ function Viewer({ code }: { code: string }) {
   const item = s.meta.items[s.state.itemIndex];
   const ptr = s.state.pointer;
   const cur = slides.length ? slideIndex(slides, s.state.itemIndex, s.state.page) : -1;
-  // Keep controls pinned while there's something the viewer should see.
-  const showChrome = awake || !s.connected || !item;
+  const progress = slides.length ? (cur + 1) / slides.length : 0;
+  const hideChrome = fs && !awake && s.connected && !!item;
+
+  const live = (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-2.5 py-1 text-xs font-medium">
+      <span className={`size-1.5 rounded-full ${s.connected ? "bg-red-500" : "bg-amber-400"}`} />
+      {s.connected ? "LIVE" : "Reconnecting"}
+    </span>
+  );
+
+  const stage = (
+    <div
+      className={`relative aspect-video overflow-hidden bg-black ${
+        fs
+          ? "w-[min(100cqw,calc(100cqh*16/9))]"
+          : `w-full rounded-2xl sm:w-[min(100cqw,calc(100cqh*16/9))] phone-landscape:w-[min(100cqw,calc(100cqh*16/9))] phone-landscape:rounded-none ${stageShadow}`
+      }`}
+    >
+      {item ? (
+        <SlideRenderer
+          key={item.id}
+          code={code}
+          item={item}
+          page={s.state.page}
+          media={s.state.media}
+          offset={s.offset}
+          role="viewer"
+        />
+      ) : (
+        <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
+          <p className="font-medium text-white">Waiting for the presenter…</p>
+          <p className="text-sm text-slate-400">Slides will appear here as soon as they start.</p>
+        </div>
+      )}
+      <InkLayer strokes={s.ink} />
+      {/* Laser pointer: transform-positioned, a short linear glide smooths ~30 updates/s. */}
+      <div className="pointer-events-none absolute inset-0 [container-type:size]">
+        <AnimatePresence>
+          {ptr && item && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.12, ease: EASE_OUT }}
+            >
+              <div
+                className="absolute top-0 left-0 size-4 rounded-full bg-red-500 shadow-[0_0_12px_4px_rgba(239,68,68,.6)] transition-transform duration-[70ms] ease-linear"
+                style={{
+                  transform: `translate(calc(${ptr.x} * 100cqw - 50%), calc(${ptr.y} * 100cqh - 50%))`,
+                }}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
 
   return (
     <div
-      ref={stageRef}
-      onPointerMove={wake}
-      onPointerDown={wake}
-      className={`relative h-full overflow-hidden bg-black text-slate-200 ${showChrome ? "" : "cursor-none"}`}
+      ref={rootRef}
+      onPointerMove={fs ? wake : undefined}
+      onPointerDown={fs ? wake : undefined}
+      className={`relative flex h-full flex-col overflow-hidden text-slate-200 ${
+        fs ? "bg-black" : "bg-[#070a18] phone-landscape:bg-black"
+      } ${hideChrome ? "cursor-none" : ""}`}
     >
-      {/* Slide */}
-      <div className="absolute inset-0">
-        {item ? (
-          <SlideRenderer
-            key={item.id}
-            code={code}
-            item={item}
-            page={s.state.page}
-            media={s.state.media}
-            offset={s.offset}
-            role="viewer"
-          />
-        ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
-            <p className="text-lg font-medium text-white">{s.meta.title}</p>
-            <p className="text-slate-400">Waiting for the presenter to add slides…</p>
-            <p className="mt-2 font-mono text-sm tracking-[0.3em] text-slate-500">{code}</p>
-          </div>
-        )}
-
-        {/* Laser pointer: transform-positioned, short linear glide smooths ~30 updates/s. */}
-        <div className="pointer-events-none absolute inset-0 [container-type:size]">
-          <AnimatePresence>
-            {ptr && item && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.12, ease: EASE_OUT }}
-              >
-                <div
-                  className="absolute top-0 left-0 size-4 rounded-full bg-red-500 shadow-[0_0_12px_4px_rgba(239,68,68,.6)] transition-transform duration-[70ms] ease-linear"
-                  style={{
-                    transform: `translate(calc(${ptr.x} * 100cqw - 50%), calc(${ptr.y} * 100cqh - 50%))`,
-                  }}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
+      {!fs && (
+        <div className="phone-landscape:hidden">
+          <Backdrop />
         </div>
-      </div>
+      )}
 
-      {/* Top controls: fade + tiny lift, CSS transitions so rapid mouse moves retarget smoothly. */}
+      {/* Header: in the page flow normally; floats and auto-hides in full screen. */}
       <header
-        className={`absolute inset-x-0 top-0 z-10 flex items-center gap-3 bg-gradient-to-b from-black/80 via-black/40 to-transparent px-4 pt-3 pb-10 transition-[opacity,translate] duration-200 ease-[var(--ease-out-strong)] ${
-          showChrome ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-1 opacity-0"
+        className={`z-10 flex items-center gap-3 px-4 py-3 sm:px-6 ${
+          fs
+            ? `absolute inset-x-0 top-0 bg-gradient-to-b from-black/80 to-transparent pb-10 transition-[opacity,translate] duration-200 ease-[var(--ease-out-strong)] ${
+                hideChrome ? "pointer-events-none -translate-y-1 opacity-0" : "opacity-100"
+              }`
+            : "relative phone-landscape:hidden"
         }`}
       >
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-white">{s.meta.title}</p>
-          <p className="flex items-center gap-1.5 text-xs text-slate-400">
-            <span
-              className={`size-1.5 rounded-full ${s.connected ? "bg-red-500" : "bg-amber-400"}`}
-            />
-            {s.connected ? "Live" : "Reconnecting"}
-            {slides.length > 0 && (
-              <span className="tabular-nums">
-                {" · "}
-                {cur + 1} / {slides.length}
-              </span>
-            )}
+          <p className="truncate font-semibold text-white">{s.meta.title}</p>
+          <p className="text-xs text-slate-400">
+            Code <span className="font-mono tracking-wider text-slate-300">{code}</span>
           </p>
         </div>
+        {live}
         <button
           onClick={toggleFs}
           title="Full screen (F)"
           aria-label={fs ? "Exit full screen" : "Full screen"}
-          className="inline-flex size-9 items-center justify-center rounded-lg bg-white/10 text-white backdrop-blur hover:bg-white/20"
+          className="hidden size-10 items-center justify-center rounded-xl bg-white/[0.08] text-white hover:bg-white/15 sm:inline-flex"
         >
           {fs ? <Minimize /> : <Maximize />}
         </button>
       </header>
 
-      {/* Deck progress along the bottom edge; shown with the controls. Instant, like the slide. */}
-      {slides.length > 1 && (
-        <div
-          className={`absolute inset-x-0 bottom-0 z-10 h-0.5 bg-white/10 transition-opacity duration-200 ${showChrome ? "opacity-100" : "opacity-0"}`}
+      {/* Stage area. */}
+      <main
+        className={`relative flex items-center justify-center ${
+          fs
+            ? "min-h-0 flex-1 [container-type:size]"
+            : "px-4 sm:min-h-0 sm:flex-1 sm:px-6 sm:pb-2 sm:[container-type:size] phone-landscape:min-h-0 phone-landscape:flex-1 phone-landscape:p-0 phone-landscape:[container-type:size]"
+        }`}
+      >
+        {stage}
+      </main>
+
+      {/* Footer progress (desktop/tablet), or floating in full screen. */}
+      {slides.length > 0 && (
+        <footer
+          className={`z-10 hidden items-center gap-4 px-6 py-4 sm:flex ${
+            fs
+              ? `absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent pt-10 transition-opacity duration-200 ${
+                  hideChrome ? "pointer-events-none opacity-0" : "opacity-100"
+                }`
+              : "relative phone-landscape:!hidden"
+          }`}
         >
-          <div
-            className="h-full origin-left bg-white/70"
-            style={{ transform: `scaleX(${(cur + 1) / slides.length})` }}
-          />
-        </div>
+          <span className="text-sm text-slate-300 tabular-nums">
+            Slide <span className="font-semibold text-white">{cur + 1}</span> of {slides.length}
+          </span>
+          <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
+            {/* Instant, like the slide change it reflects. */}
+            <div
+              className="h-full origin-left rounded-full bg-gradient-to-r from-indigo-400 to-violet-400"
+              style={{ transform: `scaleX(${progress})` }}
+            />
+          </div>
+        </footer>
+      )}
+
+      {/* Phone portrait: info card under the slide. */}
+      {!fs && (
+        <section className="relative mt-4 space-y-4 px-4 pb-6 sm:hidden phone-landscape:hidden">
+          <div className={`space-y-3 rounded-2xl p-4 ${glass}`}>
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-slate-300 tabular-nums">
+                {slides.length ? (
+                  <>
+                    Slide <span className="font-semibold text-white">{cur + 1}</span> of{" "}
+                    {slides.length}
+                  </>
+                ) : (
+                  "No slides yet"
+                )}
+              </span>
+              <span className="text-xs text-slate-400">Following the presenter</span>
+            </div>
+            <div className="h-1 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full origin-left rounded-full bg-gradient-to-r from-indigo-400 to-violet-400"
+                style={{ transform: `scaleX(${progress})` }}
+              />
+            </div>
+          </div>
+          <button
+            onClick={toggleFs}
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-indigo-500 font-medium text-white shadow-[0_12px_32px_-12px_oklch(0.55_0.2_275/0.9)]"
+          >
+            <Maximize /> Watch full screen
+          </button>
+          <p className="text-center text-xs text-slate-500">
+            Tip: turn your phone sideways for a bigger slide.
+          </p>
+        </section>
       )}
 
       {/* Connection notice. */}

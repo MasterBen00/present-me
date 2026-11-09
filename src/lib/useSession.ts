@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { WS_PROTOCOL } from "../../shared/protocol";
-import type { ClientMessage, LiveState, ServerMessage, SessionMeta } from "../../shared/protocol";
+import type {
+  ClientMessage,
+  InkOp,
+  InkStroke,
+  LiveState,
+  ServerMessage,
+  SessionMeta,
+} from "../../shared/protocol";
+import { applyInk } from "./ink";
 
 export interface SessionConn {
   meta: SessionMeta | null;
@@ -13,6 +21,10 @@ export interface SessionConn {
   connected: boolean;
   send: (m: ClientMessage) => void;
   setMeta: (m: SessionMeta) => void;
+  /** Marker strokes on the current slide. */
+  ink: InkStroke[];
+  /** Presenter: apply an ink op locally and send it to viewers. */
+  drawInk: (op: InkOp) => void;
 }
 
 export function useSession(code: string, token: string | null): SessionConn {
@@ -23,6 +35,7 @@ export function useSession(code: string, token: string | null): SessionConn {
   const [offset, setOffset] = useState(0);
   const [ended, setEnded] = useState<{ deleted: boolean } | null>(null);
   const [connected, setConnected] = useState(false);
+  const [ink, setInk] = useState<InkStroke[]>([]);
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
@@ -54,6 +67,7 @@ export function useSession(code: string, token: string | null): SessionConn {
         }
         switch (m.t) {
           case "hello":
+            setInk(m.ink ?? []);
             setRole(m.role);
             setMeta(m.meta);
             setState(m.state);
@@ -77,6 +91,9 @@ export function useSession(code: string, token: string | null): SessionConn {
           case "ended":
             endedLocal = true;
             setEnded({ deleted: m.deleted });
+            break;
+          case "ink":
+            setInk((s) => applyInk(s, m));
             break;
           case "pong":
             setOffset(m.now - Date.now());
@@ -106,5 +123,13 @@ export function useSession(code: string, token: string | null): SessionConn {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
   }, []);
 
-  return { meta, state, viewers, role, offset, ended, connected, send, setMeta };
+  const drawInk = useCallback(
+    (op: InkOp) => {
+      setInk((s) => applyInk(s, op));
+      send({ t: "ink", ...op });
+    },
+    [send],
+  );
+
+  return { meta, state, viewers, role, offset, ended, connected, send, setMeta, ink, drawInk };
 }

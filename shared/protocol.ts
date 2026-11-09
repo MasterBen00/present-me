@@ -43,12 +43,37 @@ export interface LiveState {
   pointer: { x: number; y: number } | null;
 }
 
+// ---- Ink (marker annotations) ----
+// Coordinates are normalized 0..1 within the 16:9 stage. Ink belongs to the current slide and is
+// cleared when the slide changes.
+
+export type InkTool = "pen" | "highlighter";
+export type InkPoint = [x: number, y: number];
+
+export interface InkStroke {
+  id: string;
+  tool: InkTool;
+  /** CSS hex color. */
+  color: string;
+  pts: InkPoint[];
+}
+
+export type InkOp =
+  | { op: "add"; stroke: InkStroke }
+  | { op: "pts"; id: string; pts: InkPoint[] }
+  | { op: "undo" }
+  | { op: "clear" };
+
+export const INK_COLORS = ["#ef4444", "#facc15", "#22c55e", "#3b82f6", "#ffffff"] as const;
+export const INK_LIMITS = { strokes: 300, pointsPerStroke: 3000, pointsPerMessage: 64 };
+
 /** Messages sent by the presenter over the WebSocket. Viewer messages other than ping are ignored. */
 export type ClientMessage =
   | { t: "goto"; itemIndex: number; page: number }
   | { t: "media"; playing: boolean; time: number }
   | { t: "pointer"; x: number; y: number }
   | { t: "pointer"; hide: true }
+  | ({ t: "ink" } & InkOp)
   | { t: "ping"; at: number };
 
 /** Messages sent by the server. */
@@ -58,9 +83,11 @@ export type ServerMessage =
       role: "presenter" | "viewer";
       meta: SessionMeta;
       state: LiveState;
+      ink: InkStroke[];
       viewers: number;
       now: number;
     }
+  | ({ t: "ink" } & InkOp)
   | { t: "state"; state: LiveState; now: number }
   | { t: "meta"; meta: SessionMeta }
   | { t: "viewers"; count: number }

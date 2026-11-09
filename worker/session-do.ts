@@ -1,9 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
 import {
+  INK_COLORS,
+  INK_LIMITS,
   MAX_ITEMS,
   WS_PROTOCOL,
   type ClientMessage,
   type DeckItem,
+  type InkOp,
+  type InkPoint,
+  type InkStroke,
   type LiveState,
   type ServerMessage,
   type SessionMeta,
@@ -38,6 +43,9 @@ export class Session extends DurableObject<Env> {
   private meta: SessionMeta | null = null;
   private state: LiveState = initialState();
   private tombstone = false;
+  /** Marker strokes on the current slide. */
+  private ink: InkStroke[] = [];
+  private inkSave: ReturnType<typeof setTimeout> | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -46,6 +54,7 @@ export class Session extends DurableObject<Env> {
       this.meta = (await ctx.storage.get<SessionMeta>("meta")) ?? null;
       this.state = (await ctx.storage.get<LiveState>("state")) ?? initialState();
       this.state.pointer = null;
+      this.ink = (await ctx.storage.get<InkStroke[]>("ink")) ?? [];
     });
   }
 
@@ -177,6 +186,7 @@ export class Session extends DurableObject<Env> {
       role,
       meta: result.meta,
       state: this.state,
+      ink: this.ink,
       viewers: this.viewerCount(),
       now: Date.now(),
     });
@@ -190,7 +200,7 @@ export class Session extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
-    if (typeof raw !== "string" || raw.length > 2048) return;
+    if (typeof raw !== "string" || raw.length > 16_384) return;
     let msg: ClientMessage;
     try {
       msg = JSON.parse(raw) as ClientMessage;
@@ -211,6 +221,8 @@ export class Session extends DurableObject<Env> {
         const itemIndex = clampInt(msg.itemIndex, 0, items.length - 1);
         const pages = items[itemIndex].pages;
         const page = clampInt(msg.page, 1, pages > 0 ? pages : 10_000);
+        // Ink belongs to a slide: a new slide starts clean.
+        if (itemIndex !== this.state.itemIndex || page !== this.state.page) this.clearInk();
         this.state = {
           ...this.state,
           itemIndex,
@@ -240,6 +252,12 @@ export class Session extends DurableObject<Env> {
           pointer: "hide" in msg ? null : { x: clamp01(msg.x), y: clamp01(msg.y) },
         };
         break;
+      }
+      case "ink": {
+        const op = this.applyInk(msg);
+        // Relay to everyone else; the presenter already drew it locally.
+        if (op) this.broadcast({ t: "ink", ...op }, ws);
+        return;
       }
       default:
         return;
@@ -283,10 +301,15 @@ export class Session extends DurableObject<Env> {
       this.state.itemIndex = Math.max(0, Math.min(fallbackIndex, items.length - 1));
       this.state.page = 1;
       this.state.media = { playing: false, time: 0, updatedAt: Date.now() };
+      this.clearInk();
     }
   }
 
   private async purge(): Promise<void> {
+    // Drop ink and any pending save so it can't rewrite storage after the purge.
+    if (this.inkSave) clearTimeout(this.inkSave);
+    this.inkSave = null;
+    this.ink = [];
     const code = this.meta?.code;
     this.broadcast({ t: "ended", deleted: true });
     for (const ws of this.ctx.getWebSockets()) {
@@ -305,6 +328,61 @@ export class Session extends DurableObject<Env> {
     this.state = initialState();
   }
 
+  /** Validates and applies an ink op. Returns the sanitized op to relay, or null to drop it. */
+  private applyInk(msg: InkOp): InkOp | null {
+    switch (msg.op) {
+      case "add": {
+        const s = msg.stroke;
+        if (!s || typeof s.id !== "string" || s.id.length > 32) return null;
+        if (s.tool !== "pen" && s.tool !== "highlighter") return null;
+        if (!(INK_COLORS as readonly string[]).includes(s.color)) return null;
+        if (this.ink.length >= INK_LIMITS.strokes || this.ink.some((x) => x.id === s.id))
+          return null;
+        const stroke: InkStroke = { id: s.id, tool: s.tool, color: s.color, pts: cleanPts(s.pts) };
+        this.ink.push(stroke);
+        this.saveInk(true);
+        return { op: "add", stroke };
+      }
+      case "pts": {
+        const stroke = this.ink.find((x) => x.id === msg.id);
+        if (!stroke) return null;
+        const room = INK_LIMITS.pointsPerStroke - stroke.pts.length;
+        const pts = cleanPts(msg.pts).slice(0, Math.max(0, room));
+        if (!pts.length) return null;
+        stroke.pts.push(...pts);
+        this.saveInk(false);
+        return { op: "pts", id: stroke.id, pts };
+      }
+      case "undo":
+        if (!this.ink.length) return null;
+        this.ink.pop();
+        this.saveInk(true);
+        return { op: "undo" };
+      case "clear":
+        this.clearInk(false);
+        return { op: "clear" };
+      default:
+        return null;
+    }
+  }
+
+  /** Clears ink. When `announce` is true, tells every client (used on slide changes). */
+  private clearInk(announce = true): void {
+    if (!this.ink.length) return;
+    this.ink = [];
+    this.saveInk(true);
+    if (announce) this.broadcast({ t: "ink", op: "clear" });
+  }
+
+  /** Persists ink so late joiners and restarts see it. Point streams are batched. */
+  private saveInk(now: boolean): void {
+    if (this.inkSave) clearTimeout(this.inkSave);
+    this.inkSave = null;
+    const write = () => void this.ctx.storage.put("ink", this.ink);
+    if (now) write();
+    else this.inkSave = setTimeout(write, 500);
+  }
+
   private viewerCount(exclude?: WebSocket): number {
     return this.ctx
       .getWebSockets("viewer")
@@ -316,9 +394,10 @@ export class Session extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets("presenter")) if (ws !== exclude) this.send(ws, msg);
   }
 
-  private broadcast(msg: ServerMessage): void {
+  private broadcast(msg: ServerMessage, except?: WebSocket): void {
     const data = JSON.stringify(msg);
     for (const ws of this.ctx.getWebSockets()) {
+      if (ws === except) continue;
       try {
         ws.send(data);
       } catch {
@@ -346,3 +425,15 @@ function clamp01(v: unknown): number {
   const n = Number(v);
   return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
 }
+
+function cleanPts(v: unknown): InkPoint[] {
+  if (!Array.isArray(v)) return [];
+  const out: InkPoint[] = [];
+  for (const p of v.slice(0, INK_LIMITS.pointsPerMessage)) {
+    if (!Array.isArray(p)) continue;
+    out.push([round4(clamp01(p[0])), round4(clamp01(p[1]))]);
+  }
+  return out;
+}
+
+const round4 = (n: number) => Math.round(n * 10_000) / 10_000;

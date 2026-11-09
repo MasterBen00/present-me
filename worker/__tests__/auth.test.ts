@@ -7,7 +7,7 @@ import {
   safeEqual,
   verifyAdmin,
 } from "../auth";
-import { parseYouTubeId } from "../youtube";
+import { parseEmbedUrl, parseYouTubeId } from "../youtube";
 
 describe("viewer codes", () => {
   it("generates 6 chars from the Crockford alphabet", () => {
@@ -72,5 +72,20 @@ describe("parseYouTubeId", () => {
     ["not a url", null],
   ])("%s", (input, expected) => {
     expect(parseYouTubeId(input)).toBe(expected);
+  });
+});
+
+describe("parseEmbedUrl", () => {
+  it.each([
+    ["https://codepen.io/pen/abc", "https://codepen.io/pen/abc"],
+    ["  https://example.com  ", "https://example.com/"],
+    ["http://example.com", null],
+    ["javascript:alert(1)", null],
+    ["data:text/html,<b>x</b>", null],
+    ["https://user:pass@example.com", null],
+    ["https://localhost", null],
+    ["not a url", null],
+  ])("%s", (input, expected) => {
+    expect(parseEmbedUrl(input)).toBe(expected);
   });
 });

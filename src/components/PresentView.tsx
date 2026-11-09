@@ -66,6 +66,8 @@ const TYPE_LABEL = {
   image: "Image",
   video: "Video",
   youtube: "YouTube",
+  html: "Interactive",
+  embed: "Website",
 };
 const COLOR_NAME: Record<string, string> = {
   "#ef4444": "Red",

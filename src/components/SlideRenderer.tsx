@@ -3,6 +3,7 @@ import type { DeckItem, MediaState } from "../../shared/protocol";
 import { fileUrl } from "../lib/api";
 import { getPdf } from "../lib/pdf";
 import { renderPptxSlide } from "../lib/pptx";
+import { EmbedSlide, HtmlSlide } from "./InteractiveSlides";
 
 export interface SlideRendererProps {
   code: string;
@@ -67,6 +68,10 @@ export function SlideRenderer(props: SlideRendererProps) {
       ) : (
         <YouTubeSlide key={item.id} {...props} />
       );
+    case "html":
+      return <HtmlSlide key={item.id} code={props.code} item={item} thumb={thumb} />;
+    case "embed":
+      return <EmbedSlide key={item.id} item={item} thumb={thumb} />;
   }
 }
 

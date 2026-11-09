@@ -14,8 +14,8 @@ export function PrivacyPage() {
       <ul>
         <li>The title you give it and your setting for deleting it when it ends.</li>
         <li>
-          The files you upload (PDF, PowerPoint, images, videos) and the YouTube links you add, with
-          their names, types and sizes.
+          The files you upload (PDF, PowerPoint, images, videos, HTML pages), the HTML code you
+          paste, and the YouTube and website links you add, with their names, types and sizes.
         </li>
         <li>
           The live state of the presentation: the current slide, video position, and the pen and
@@ -83,6 +83,15 @@ export function PrivacyPage() {
             Google's privacy policy
           </a>
           .
+        </li>
+        <li>
+          <strong>Embedded websites</strong>: when a presentation shows a website, that site is
+          loaded directly from its owner and follows its own privacy policy.
+        </li>
+        <li>
+          <strong>Interactive HTML</strong> uploaded or pasted by a presenter runs in a sandbox that
+          can't read Present Me's data in your browser. It can still load content from the internet,
+          so treat it like any web page from the person who shared it.
         </li>
       </ul>
       <p>We don't sell or share your data with anyone else, and we don't show ads.</p>

@@ -1,6 +1,7 @@
 import { Hono, type Context } from "hono";
 import {
   LIMITS,
+  isFileType,
   WS_PROTOCOL,
   type AddItemRequest,
   type AddItemResponse,
@@ -14,7 +15,7 @@ import {
   type UpdateSessionRequest,
 } from "../shared/protocol";
 import { adminToken, generateCode, normalizeCode, verifyAdmin } from "./auth";
-import { parseYouTubeId } from "./youtube";
+import { parseEmbedUrl, parseYouTubeId } from "./youtube";
 import { robotsTxt, serveHtml, sitemapXml } from "./seo";
 import { ttlMs, type Env } from "./env";
 import { canPresign, itemKey, presignPut, serveObject } from "./r2";
@@ -26,7 +27,7 @@ type C = Context<{ Bindings: Env; Variables: Vars }>;
 
 const app = new Hono<{ Bindings: Env; Variables: Vars }>();
 
-const ITEM_TYPES: ItemType[] = ["pdf", "image", "video", "youtube", "pptx"];
+const ITEM_TYPES: ItemType[] = ["pdf", "image", "video", "youtube", "pptx", "html", "embed"];
 
 const err = (
   c: C,
@@ -178,6 +179,28 @@ app.post("/api/sessions/:code/items", async (c) => {
   const code = c.get("code");
   const stub = stubFor(c.env, code);
 
+  if (body.type === "embed") {
+    const url = parseEmbedUrl(String(body.url ?? ""));
+    if (!url) return err(c, 400, "Enter a full https:// link to embed");
+    // Never frame this app itself: a same-origin frame would share its storage.
+    if (new URL(url).origin === new URL(c.req.url).origin)
+      return err(c, 400, "You can't embed Present Me inside itself");
+    const item: DeckItem = {
+      id: newId(),
+      type: "embed",
+      name:
+        String(body.name ?? "")
+          .trim()
+          .slice(0, 200) || new URL(url).hostname,
+      status: "ready",
+      pages: 1,
+      url,
+    };
+    const added = await stub.addItem(item);
+    if (!added.ok) return err(c, 409, added.error);
+    return c.json({ item } satisfies AddItemResponse, 201);
+  }
+
   if (body.type === "youtube") {
     const youtubeId = parseYouTubeId(String(body.url ?? ""));
     if (!youtubeId) return err(c, 400, "Not a valid YouTube link");
@@ -230,7 +253,7 @@ app.put("/api/sessions/:code/items/:id/upload", async (c) => {
   if (denied) return denied;
   const code = c.get("code");
   const item = await stubFor(c.env, code).getItem(c.req.param("id"));
-  if (!item || item.type === "youtube") return err(c, 404, "Item not found");
+  if (!item || !isFileType(item.type)) return err(c, 404, "Item not found");
   if (item.status !== "uploading") return err(c, 409, "Item already uploaded");
   const length = Number(c.req.header("Content-Length"));
   if (!c.req.raw.body || !Number.isFinite(length) || length <= 0)
@@ -248,7 +271,7 @@ app.post("/api/sessions/:code/items/:id/complete", async (c) => {
   const code = c.get("code");
   const stub = stubFor(c.env, code);
   const item = await stub.getItem(c.req.param("id"));
-  if (!item || item.type === "youtube") return err(c, 404, "Item not found");
+  if (!item || !isFileType(item.type)) return err(c, 404, "Item not found");
   if (item.status !== "uploading") return c.json(item);
 
   const head = await c.env.BUCKET.head(itemKey(code, item.id));
@@ -301,7 +324,7 @@ app.get("/api/sessions/:code/files/:id", async (c) => {
   const meta = await loadMeta(c);
   if (meta instanceof Response) return meta;
   const item = meta.items.find((i) => i.id === c.req.param("id"));
-  if (!item || item.type === "youtube") return err(c, 404, "File not found");
+  if (!item || !isFileType(item.type)) return err(c, 404, "File not found");
   const code = c.get("code");
   return serveObject(c.env.BUCKET, itemKey(code, item.id), c.req.raw);
 });

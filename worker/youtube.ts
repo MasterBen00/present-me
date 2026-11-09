@@ -19,3 +19,18 @@ export function parseYouTubeId(input: string): string | null {
   }
   return id && ID.test(id) ? id : null;
 }
+
+/** Accepts only absolute https URLs (no credentials) for embedding; returns the normalized URL. */
+export function parseEmbedUrl(input: string): string | null {
+  const raw = input.trim();
+  if (!raw || raw.length > 2048) return null;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || !url.hostname.includes(".") || url.username || url.password)
+    return null;
+  return url.toString();
+}

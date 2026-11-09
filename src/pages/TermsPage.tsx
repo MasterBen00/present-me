@@ -41,6 +41,10 @@ export function TermsPage() {
         </li>
         <li>spread malware, phishing or spam, or try to deceive people;</li>
         <li>
+          use interactive HTML or embedded websites to collect passwords, payment details or
+          personal data from viewers;
+        </li>
+        <li>
           probe, overload or disrupt the service, or guess codes to access presentations that
           weren't shared with you.
         </li>
@@ -67,8 +71,8 @@ export function TermsPage() {
           choose. Keep your own copies of your files.
         </li>
         <li>
-          Upload limits apply (for example 50 MB for PDF and PowerPoint, 20 MB for images, and a
-          per-video limit).
+          Upload limits apply (for example 50 MB for PDF and PowerPoint, 20 MB for images, 5 MB for
+          HTML, and a per-video limit).
         </li>
         <li>
           We may change, limit or stop the service at any time. We aim to keep it running but don't

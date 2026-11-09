@@ -1,6 +1,10 @@
 // Shared types between the Worker and the React app.
 
-export type ItemType = "pdf" | "image" | "video" | "youtube" | "pptx";
+export type ItemType = "pdf" | "image" | "video" | "youtube" | "pptx" | "html" | "embed";
+
+/** Types backed by an uploaded file (the rest are links). */
+export type FileItemType = Exclude<ItemType, "youtube" | "embed">;
+export const isFileType = (t: ItemType): t is FileItemType => t !== "youtube" && t !== "embed";
 export type ItemStatus = "uploading" | "ready" | "error";
 
 export interface DeckItem {
@@ -8,12 +12,14 @@ export interface DeckItem {
   type: ItemType;
   name: string;
   status: ItemStatus;
-  /** Number of pages/slides (pdf, pptx). 1 for image, video and youtube. 0 = unknown yet. */
+  /** Number of pages/slides (pdf, pptx). 1 for every other type. 0 = unknown yet. */
   pages: number;
   size?: number;
   contentType?: string;
   /** YouTube video id (type === "youtube"). */
   youtubeId?: string;
+  /** Website shown in a frame (type === "embed"). Always https. */
+  url?: string;
   error?: string;
 }
 
@@ -99,7 +105,7 @@ export const WS_PROTOCOL = "present.v1";
 
 export const MAX_ITEMS = 50;
 
-export const LIMITS: Record<Exclude<ItemType, "youtube">, { maxBytes: number; mime: RegExp }> = {
+export const LIMITS: Record<FileItemType, { maxBytes: number; mime: RegExp }> = {
   pdf: { maxBytes: 50 * 1024 * 1024, mime: /^application\/pdf$/ },
   pptx: {
     maxBytes: 50 * 1024 * 1024,
@@ -108,6 +114,8 @@ export const LIMITS: Record<Exclude<ItemType, "youtube">, { maxBytes: number; mi
   },
   image: { maxBytes: 20 * 1024 * 1024, mime: /^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/ },
   video: { maxBytes: 500 * 1024 * 1024, mime: /^video\/(mp4|webm|ogg|quicktime)$/ },
+  // Interactive page: a single self-contained HTML file (uploaded or pasted).
+  html: { maxBytes: 5 * 1024 * 1024, mime: /^text\/html$/ },
 };
 
 // ---- REST API shapes ----
@@ -128,12 +136,12 @@ export interface AddItemRequest {
   name: string;
   size?: number;
   contentType?: string;
-  /** For youtube items. */
+  /** For youtube and embed items. */
   url?: string;
 }
 export interface AddItemResponse {
   item: DeckItem;
-  /** Where to PUT the file body (absent for youtube). */
+  /** Where to PUT the file body (absent for youtube and embed). */
   upload?: { url: string; method: "PUT"; headers: Record<string, string> };
 }
 

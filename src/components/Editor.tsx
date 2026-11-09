@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { LIMITS } from "../../shared/protocol";
-import type { DeckItem, ItemType, SessionMeta } from "../../shared/protocol";
+import type { DeckItem, FileItemType, ItemType, SessionMeta } from "../../shared/protocol";
 import { api, uploadFile } from "../lib/api";
 import { countPdfPages } from "../lib/pdf";
 import { countPptxSlides } from "../lib/pptx";
@@ -10,13 +10,15 @@ import { EASE_OUT, springFast } from "../lib/motion";
 import { navigate } from "../lib/nav";
 import { Backdrop, glass } from "./Backdrop";
 import { CopyButton } from "./CopyButton";
-import { ArrowDown, ArrowUp, Clock, Lock, Play, Trash, Upload, X, YouTube } from "./icons";
+import { AddContentCard } from "./AddContentCard";
+import { ArrowDown, ArrowUp, Clock, Lock, Play, Trash, Upload, X } from "./icons";
 import { SlideRenderer } from "./SlideRenderer";
 import { Switch } from "./Switch";
 import { ThemeToggle } from "./ThemeToggle";
 
-function inferType(f: File): ItemType | null {
+function inferType(f: File): FileItemType | null {
   const ext = f.name.split(".").pop()?.toLowerCase() ?? "";
+  if (f.type === "text/html" || ext === "html" || ext === "htm") return "html";
   if (f.type === "application/pdf" || ext === "pdf") return "pdf";
   if (f.type.includes("presentationml") || ext === "pptx") return "pptx";
   if (
@@ -33,6 +35,7 @@ function inferType(f: File): ItemType | null {
 const FALLBACK_MIME: Partial<Record<ItemType, string>> = {
   pdf: "application/pdf",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  html: "text/html",
 };
 
 const fmtSize = (n?: number) =>
@@ -60,7 +63,6 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
   const [uploads, setUploads] = useState<Record<string, UploadState>>({});
   const [errors, setErrors] = useState<string[]>([]);
   const [drag, setDrag] = useState(false);
-  const [yt, setYt] = useState("");
   const [title, setTitle] = useState(meta.title);
   const [qr, setQr] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -87,7 +89,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
 
   const upload = async (file: File) => {
     const type = inferType(file);
-    if (!type || type === "youtube") return addError(`${file.name}: unsupported file type`);
+    if (!type) return addError(`${file.name}: unsupported file type`);
     if (file.size > LIMITS[type].maxBytes)
       return addError(`${file.name}: too large (max ${fmtSize(LIMITS[type].maxBytes)})`);
     if (file.name.toLowerCase().endsWith(".ppt"))
@@ -107,7 +109,8 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
       }
       const r = await api.addItem(code, token, {
         type,
-        name: file.name,
+        // "Quiz.html" reads better as "Quiz" in the deck.
+        name: type === "html" ? file.name.replace(/\.html?$/i, "") || file.name : file.name,
         size: file.size,
         contentType: file.type || FALLBACK_MIME[type],
       });
@@ -141,16 +144,30 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
     for (const f of Array.from(files)) void upload(f);
   };
 
-  const addYoutube = async () => {
-    const url = yt.trim();
-    if (!url) return;
+  const addLink = async (type: "youtube" | "embed", url: string): Promise<boolean> => {
     try {
-      await api.addItem(code, token, { type: "youtube", name: "YouTube video", url });
-      setYt("");
+      await api.addItem(code, token, {
+        type,
+        name: type === "youtube" ? "YouTube video" : "",
+        url,
+      });
       void refresh();
+      return true;
     } catch (e) {
-      addError(e instanceof Error ? e.message : "Failed to add video");
+      addError(e instanceof Error ? e.message : "Couldn't add that link");
+      return false;
     }
+  };
+
+  /** Pasted HTML is stored exactly like an uploaded .html file. */
+  const addHtmlCode = async (html: string, name: string): Promise<boolean> => {
+    const file = new File([html], `${name.replace(/\.html?$/i, "")}.html`, { type: "text/html" });
+    if (file.size > LIMITS.html.maxBytes) {
+      addError(`HTML is too large (max ${fmtSize(LIMITS.html.maxBytes)})`);
+      return false;
+    }
+    await upload(file);
+    return true;
   };
 
   const remove = async (id: string) => {
@@ -307,7 +324,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
               </span>
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2 text-xs">
-              {(["pdf", "pptx", "image", "video"] as const).map((t) => (
+              {(["pdf", "pptx", "image", "video", "html"] as const).map((t) => (
                 <span key={t} className={`rounded-full px-2.5 py-1 ${TYPE_STYLE[t].chip}`}>
                   {TYPE_STYLE[t].label} · up to {fmtSize(LIMITS[t].maxBytes)}
                 </span>
@@ -318,7 +335,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
               type="file"
               multiple
               hidden
-              accept=".pdf,.pptx,image/*,video/*"
+              accept=".pdf,.pptx,.html,.htm,image/*,video/*"
               onChange={(e) => {
                 onFiles(e.target.files);
                 e.target.value = "";
@@ -326,28 +343,11 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
             />
           </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void addYoutube();
-            }}
-            className={`flex items-center gap-2 rounded-2xl p-1.5 pl-3 ${glass}`}
-          >
-            <YouTube className="size-5 text-red-400" />
-            <input
-              value={yt}
-              onChange={(e) => setYt(e.target.value)}
-              placeholder="Paste a YouTube link"
-              aria-label="YouTube link"
-              className="min-w-0 flex-1 bg-transparent py-2 text-fg placeholder:text-subtle outline-none"
-            />
-            <button
-              disabled={!yt.trim()}
-              className="rounded-xl bg-surface-3 px-4 py-2 text-sm font-medium text-fg hover:bg-surface-4 disabled:text-subtle disabled:hover:bg-surface-3"
-            >
-              Add video
-            </button>
-          </form>
+          <AddContentCard
+            onYoutube={(url) => addLink("youtube", url)}
+            onEmbed={(url) => addLink("embed", url)}
+            onHtml={addHtmlCode}
+          />
 
           <AnimatePresence initial={false}>
             {errors.length > 0 && (
@@ -549,4 +549,6 @@ const TYPE_STYLE: Record<DeckItem["type"], { label: string; chip: string }> = {
   image: { label: "Image", chip: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
   video: { label: "Video", chip: "bg-sky-500/15 text-sky-700 dark:text-sky-300" },
   youtube: { label: "YouTube", chip: "bg-red-500/15 text-red-700 dark:text-red-300" },
+  html: { label: "Interactive", chip: "bg-violet-500/15 text-violet-700 dark:text-violet-300" },
+  embed: { label: "Website", chip: "bg-teal-500/15 text-teal-700 dark:text-teal-300" },
 };

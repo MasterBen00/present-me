@@ -9,6 +9,9 @@ Upload a deck and you get a private **presenter link** to control it. Your audie
 ## Features
 
 - **Any content:** PDF, PowerPoint (`.pptx`), images, video and YouTube links, mixed in one deck.
+- **Interactive slides:** upload an `.html` file or paste HTML code (quizzes, demos, simulations), or embed a website. The presenter and every viewer get their own live, clickable copy.
+  - Uploaded and pasted HTML runs in a sandboxed iframe (`srcdoc`, no `allow-same-origin`), so it can't read the app's storage, including presenter keys.
+  - Embedded sites show an "Open" fallback, because many sites refuse to be framed.
 - **Live sync:** viewers follow slide changes, video play/pause/seek, the laser pointer and drawings. Late joiners land on the current slide with its drawings.
 - **Marker tools:** a pen and a highlighter in 5 colors, plus undo and clear. Drawing works with mouse, touch and stylus. Ink belongs to the current slide and clears when the slide changes.
 - **Presenter screen:**

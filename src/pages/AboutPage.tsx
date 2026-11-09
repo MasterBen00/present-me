@@ -11,8 +11,8 @@ export function AboutPage() {
       <h2>How it works</h2>
       <ul>
         <li>
-          <strong>Create a presentation</strong> and add PDF, PowerPoint (.pptx), images, videos or
-          YouTube links.
+          <strong>Create a presentation</strong> and add PDF, PowerPoint (.pptx), images, videos,
+          YouTube links, websites, or interactive HTML that everyone can click and play with.
         </li>
         <li>
           <strong>Share the 6-character code</strong>, the viewer link or the QR code with your

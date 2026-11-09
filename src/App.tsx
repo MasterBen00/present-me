@@ -1,9 +1,19 @@
+import { MotionConfig } from "motion/react";
 import { usePath } from "./lib/nav";
 import { CreatePage } from "./pages/CreatePage";
 import { PresenterPage } from "./pages/PresenterPage";
 import { ViewerPage } from "./pages/ViewerPage";
 
 export default function App() {
+  // Respect prefers-reduced-motion for every motion component (transforms and layout are skipped).
+  return (
+    <MotionConfig reducedMotion="user">
+      <Routes />
+    </MotionConfig>
+  );
+}
+
+function Routes() {
   const path = usePath();
   const parts = path.split("/").filter(Boolean);
 

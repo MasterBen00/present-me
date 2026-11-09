@@ -1,14 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ClientMessage, LiveState, SessionMeta } from "../../shared/protocol";
-import { SlideRenderer } from "./SlideRenderer";
 import { flatten, slideIndex } from "../lib/slides";
 import type { Slide } from "../lib/slides";
+import { ConfirmDialog, type ConfirmOptions } from "./ConfirmDialog";
+import { CopyButton } from "./CopyButton";
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Maximize,
+  Minimize,
+  Pointer,
+  Stop,
+  Trash,
+  Users,
+} from "./icons";
+import { SlideRenderer } from "./SlideRenderer";
 
 interface Props {
   code: string;
   meta: SessionMeta;
   state: LiveState;
   viewers: number;
+  connected: boolean;
   offset: number;
   send: (m: ClientMessage) => void;
   onEdit: () => void;
@@ -23,6 +38,14 @@ const fmtTime = (s: number) => {
   const sec = s % 60;
   const p = (n: number) => String(n).padStart(2, "0");
   return h ? `${h}:${p(m)}:${p(sec)}` : `${p(m)}:${p(sec)}`;
+};
+
+const TYPE_LABEL = {
+  pdf: "PDF",
+  pptx: "PowerPoint",
+  image: "Image",
+  video: "Video",
+  youtube: "YouTube",
 };
 
 function LazyThumb({ children }: { children: React.ReactNode }) {
@@ -42,11 +65,23 @@ function LazyThumb({ children }: { children: React.ReactNode }) {
   );
 }
 
+// Shared styles.
+const iconBtn =
+  "inline-flex size-9 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent";
+const pill = "inline-flex items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1 text-xs";
+const panel = "rounded-2xl bg-white/[0.03] p-4 shadow-[0_0_0_1px_rgba(255,255,255,0.06)]";
+
+/**
+ * Presenter control screen.
+ * Motion is deliberately absent here: slide changes are keyboard-driven and happen constantly,
+ * so they are instant. Only the rare confirm dialog animates.
+ */
 export function PresentView({
   code,
   meta,
   state,
   viewers,
+  connected,
   offset,
   send,
   onEdit,
@@ -56,8 +91,12 @@ export function PresentView({
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const slideBoxRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
   const [pointerOn, setPointerOn] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
+  const [startedAt, setStartedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  const [fs, setFs] = useState(false);
+  const [confirm, setConfirm] = useState<(ConfirmOptions & { run: () => void }) | null>(null);
   const lastPtr = useRef(0);
 
   const slides = useMemo<Slide[]>(
@@ -67,11 +106,25 @@ export function PresentView({
   const cur = slides.length ? slideIndex(slides, state.itemIndex, state.page) : -1;
   const slide = cur >= 0 ? slides[cur] : undefined;
   const next = cur >= 0 ? slides[cur + 1] : undefined;
+  const viewerLink = `${location.origin}/v/${code}`;
 
   useEffect(() => {
-    const t = setInterval(() => setElapsed((e) => e + 1), 1000);
+    const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
+  const elapsed = Math.max(0, Math.floor((now - startedAt) / 1000));
+
+  useEffect(() => {
+    const on = () => setFs(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", on);
+    return () => document.removeEventListener("fullscreenchange", on);
+  }, []);
+
+  // Keep the active thumbnail in view. Instant: this follows keyboard navigation.
+  useEffect(() => {
+    const el = stripRef.current?.querySelector<HTMLElement>(`[data-index="${cur}"]`);
+    el?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  }, [cur]);
 
   const go = useCallback(
     (i: number) => {
@@ -86,6 +139,12 @@ export function PresentView({
     else void rootRef.current?.requestFullscreen();
   }, []);
 
+  const hidePointer = useCallback(() => send({ t: "pointer", hide: true }), [send]);
+  const togglePointer = useCallback(() => {
+    if (pointerOn) hidePointer();
+    setPointerOn(!pointerOn);
+  }, [pointerOn, hidePointer]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
@@ -93,31 +152,45 @@ export function PresentView({
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       switch (e.key) {
         case "ArrowRight":
+        case "ArrowDown":
         case "PageDown":
         case " ":
           e.preventDefault();
           go(cur + 1);
           break;
         case "ArrowLeft":
+        case "ArrowUp":
         case "PageUp":
           e.preventDefault();
           go(cur - 1);
+          break;
+        case "Home":
+          e.preventDefault();
+          go(0);
+          break;
+        case "End":
+          e.preventDefault();
+          go(slides.length - 1);
           break;
         case "f":
         case "F":
           toggleFs();
           break;
+        case "p":
+        case "P":
+          togglePointer();
+          break;
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, cur, toggleFs]);
+  }, [go, cur, slides.length, toggleFs, togglePointer]);
 
   const onMove = (e: React.MouseEvent) => {
     if (!pointerOn) return;
-    const now = performance.now();
-    if (now - lastPtr.current < 33) return;
-    lastPtr.current = now;
+    const t = performance.now();
+    if (t - lastPtr.current < 33) return;
+    lastPtr.current = t;
     const r = slideBoxRef.current?.getBoundingClientRect();
     if (!r || !r.width || !r.height) return;
     send({
@@ -127,61 +200,110 @@ export function PresentView({
     });
   };
 
-  const hidePointer = () => send({ t: "pointer", hide: true });
+  const askEnd = () =>
+    setConfirm({
+      title: "End the presentation?",
+      body: meta.deleteOnEnd
+        ? "Viewers will be disconnected and all content will be permanently deleted."
+        : "Viewers will be disconnected. Content is kept until it expires.",
+      confirmLabel: "End presentation",
+      danger: meta.deleteOnEnd,
+      run: onEnd,
+    });
+  const askDelete = () =>
+    setConfirm({
+      title: "Delete this presentation?",
+      body: "All slides and files are removed now and viewers are disconnected. This can't be undone.",
+      confirmLabel: "Delete now",
+      danger: true,
+      run: onDelete,
+    });
 
-  const btn = "rounded-lg bg-slate-800 px-3 py-2 text-sm hover:bg-slate-700 disabled:opacity-40";
+  const progress = slides.length ? (cur + 1) / slides.length : 0;
 
   return (
-    <div ref={rootRef} className="flex h-full flex-col bg-slate-950">
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 px-3 py-2 text-sm">
-        <button onClick={onEdit} className={btn}>
-          ← Edit
+    <div ref={rootRef} className="flex h-full flex-col bg-[#060912] text-slate-200">
+      {/* ── Top bar ─────────────────────────────────────────── */}
+      <header className="flex items-center gap-2 px-3 py-2 sm:gap-3">
+        <button onClick={onEdit} className={`${iconBtn} w-auto gap-1.5 px-2.5 text-sm`}>
+          <ArrowLeft />
+          <span className="hidden sm:inline">Edit deck</span>
         </button>
-        <span className="min-w-0 flex-1 truncate font-medium">{meta.title}</span>
-        <span className="font-mono text-slate-400">{fmtTime(elapsed)}</span>
-        <span className="text-slate-400">
-          {viewers} viewer{viewers === 1 ? "" : "s"}
-        </span>
+
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium text-white">{meta.title}</p>
+        </div>
+
+        <div className="hidden items-center gap-1.5 md:flex">
+          <span className={pill} title={connected ? "Connected" : "Reconnecting"}>
+            <span
+              className={`size-1.5 rounded-full ${connected ? "bg-emerald-400" : "bg-amber-400"}`}
+            />
+            {connected ? "Live" : "Reconnecting"}
+          </span>
+          <span className={pill} title="Viewers watching">
+            <Users className="size-3.5" />
+            <span className="tabular-nums">{viewers}</span>
+          </span>
+          <button
+            onClick={() => {
+              setStartedAt(Date.now());
+              setNow(Date.now());
+            }}
+            className={`${pill} hover:bg-white/10`}
+            title="Elapsed time (click to reset)"
+          >
+            <Clock className="size-3.5" />
+            <span className="font-mono tabular-nums">{fmtTime(elapsed)}</span>
+          </button>
+        </div>
+
+        <div className="mx-1 hidden h-5 w-px bg-white/10 sm:block" />
+
         <button
-          onClick={() => {
-            if (pointerOn) hidePointer();
-            setPointerOn(!pointerOn);
-          }}
-          className={`${btn} ${pointerOn ? "!bg-red-600 hover:!bg-red-500" : ""}`}
+          onClick={togglePointer}
+          aria-pressed={pointerOn}
+          title="Laser pointer (P)"
+          className={`${iconBtn} ${pointerOn ? "!bg-rose-500/20 !text-rose-300" : ""}`}
         >
-          Pointer {pointerOn ? "on" : "off"}
+          <Pointer />
         </button>
-        <button onClick={toggleFs} className={btn}>
-          Full screen (f)
+        <button onClick={toggleFs} title="Full screen (F)" className={iconBtn}>
+          {fs ? <Minimize /> : <Maximize />}
         </button>
         <button
-          onClick={() => {
-            const msg = meta.deleteOnEnd
-              ? "End the presentation? All content will be permanently deleted."
-              : "End the presentation? Viewers will be disconnected; content is kept until it expires.";
-            if (confirm(msg)) onEnd();
-          }}
-          className={`${btn} !bg-indigo-700 hover:!bg-indigo-600`}
+          onClick={askDelete}
+          title="Delete presentation"
+          className={`${iconBtn} hover:!text-rose-400`}
         >
+          <Trash />
+        </button>
+        <button
+          onClick={askEnd}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-rose-600 px-3 text-sm font-medium text-white hover:bg-rose-500"
+        >
+          <Stop className="size-3.5" />
           End
         </button>
-        <button
-          onClick={() =>
-            confirm("Delete this presentation and all its content now? This cannot be undone.") &&
-            onDelete()
-          }
-          className={`${btn} text-red-400`}
-        >
-          Delete now
-        </button>
+      </header>
+
+      {/* Deck progress. Instant, like the slide change it reflects. */}
+      <div className="h-0.5 bg-white/5">
+        <div
+          className="h-full origin-left bg-indigo-400"
+          style={{ transform: `scaleX(${progress})` }}
+        />
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 lg:flex-row">
+      {/* ── Stage + sidebar ─────────────────────────────────── */}
+      <div className="flex min-h-0 flex-1 flex-col gap-4 p-3 sm:p-4 lg:flex-row">
         <div
           ref={slideBoxRef}
           onMouseMove={onMove}
           onMouseLeave={() => pointerOn && hidePointer()}
-          className={`min-h-0 flex-1 overflow-hidden rounded-xl bg-black ${pointerOn ? "cursor-crosshair" : ""}`}
+          className={`relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-black shadow-[0_0_0_1px_rgba(255,255,255,0.08)] ${
+            pointerOn ? "cursor-crosshair" : ""
+          }`}
         >
           {slide ? (
             <SlideRenderer
@@ -195,56 +317,145 @@ export function PresentView({
               onPdfPages={(n) => onPdfPages(slide.item.id, n)}
             />
           ) : (
-            <div className="flex h-full items-center justify-center text-slate-500">
-              Nothing to present.
+            <div className="flex h-full flex-col items-center justify-center gap-2 text-slate-400">
+              <p>Nothing to present yet.</p>
+              <button onClick={onEdit} className="text-sm text-indigo-300 hover:underline">
+                Add slides
+              </button>
             </div>
           )}
         </div>
-        <div className="hidden w-64 shrink-0 flex-col gap-2 lg:flex">
-          <p className="text-xs uppercase tracking-wide text-slate-500">Next</p>
-          <div className="aspect-video overflow-hidden rounded-lg bg-black">
-            {next ? (
-              <SlideRenderer code={code} item={next.item} page={next.page} role="viewer" thumb />
-            ) : (
-              <div className="flex h-full items-center justify-center text-sm text-slate-500">
-                End of deck
-              </div>
+
+        <aside className="hidden w-72 shrink-0 flex-col gap-3 overflow-y-auto lg:flex">
+          <section className={panel}>
+            <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">Now</p>
+            <p className="mt-1 text-3xl font-semibold text-white tabular-nums">
+              {slides.length ? cur + 1 : 0}
+              <span className="text-base font-normal text-slate-500"> / {slides.length}</span>
+            </p>
+            {slide && (
+              <p className="mt-1 truncate text-sm text-slate-400">
+                {TYPE_LABEL[slide.item.type]} · {slide.item.name}
+              </p>
             )}
-          </div>
-          <p className="mt-2 text-sm text-slate-400">
-            Slide {cur + 1} / {slides.length}
-          </p>
-        </div>
+          </section>
+
+          <section className={panel}>
+            <p className="mb-2 text-xs font-medium tracking-wide text-slate-500 uppercase">
+              Up next
+            </p>
+            <button
+              onClick={() => go(cur + 1)}
+              disabled={!next}
+              className="block aspect-video w-full overflow-hidden rounded-lg bg-black shadow-[0_0_0_1px_rgba(255,255,255,0.08)] hover:shadow-[0_0_0_1px_rgba(129,140,248,0.6)] disabled:cursor-default disabled:hover:shadow-[0_0_0_1px_rgba(255,255,255,0.08)]"
+              aria-label="Go to next slide"
+            >
+              {next ? (
+                <SlideRenderer code={code} item={next.item} page={next.page} role="viewer" thumb />
+              ) : (
+                <span className="flex h-full items-center justify-center text-sm text-slate-500">
+                  End of deck
+                </span>
+              )}
+            </button>
+          </section>
+
+          <section className={panel}>
+            <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+              Audience code
+            </p>
+            <p className="mt-1 font-mono text-2xl font-semibold tracking-[0.2em] text-white">
+              {code}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <CopyButton text={viewerLink} label="Link" />
+              <CopyButton text={code} label="Code" />
+            </div>
+          </section>
+
+          <section className="mt-auto px-1 text-xs text-slate-500">
+            <p className="flex flex-wrap gap-x-3 gap-y-1">
+              <span>
+                <Kbd>←</Kbd> <Kbd>→</Kbd> navigate
+              </span>
+              <span>
+                <Kbd>F</Kbd> full screen
+              </span>
+              <span>
+                <Kbd>P</Kbd> pointer
+              </span>
+            </p>
+          </section>
+        </aside>
       </div>
 
-      <div className="flex items-center gap-2 border-t border-slate-800 px-3 py-2">
-        <button onClick={() => go(cur - 1)} disabled={cur <= 0} className={btn}>
-          ◀ Prev
+      {/* ── Filmstrip ───────────────────────────────────────── */}
+      <footer className="flex items-center gap-2 px-3 pb-3 sm:px-4">
+        <button
+          onClick={() => go(cur - 1)}
+          disabled={cur <= 0}
+          aria-label="Previous slide"
+          className={`${iconBtn} size-10 bg-white/5`}
+        >
+          <ChevronLeft className="size-5" />
         </button>
-        <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto py-1">
+        <div
+          ref={stripRef}
+          className="flex min-w-0 flex-1 gap-2 overflow-x-auto px-0.5 py-1.5 [scrollbar-width:thin]"
+        >
           {slides.map((s, i) => (
             <button
               key={`${s.item.id}:${s.page}`}
+              data-index={i}
               onClick={() => go(i)}
-              className={`h-14 w-24 shrink-0 overflow-hidden rounded border-2 bg-black ${
-                i === cur ? "border-indigo-500" : "border-transparent hover:border-slate-600"
-              }`}
               aria-label={`Slide ${i + 1}`}
+              aria-current={i === cur ? "true" : undefined}
+              className={`relative h-14 w-24 shrink-0 overflow-hidden rounded-md bg-black sm:h-16 sm:w-28 ${
+                i === cur
+                  ? "shadow-[0_0_0_2px_rgb(129,140,248)]"
+                  : "opacity-60 shadow-[0_0_0_1px_rgba(255,255,255,0.08)] hover:opacity-100"
+              }`}
             >
               <LazyThumb>
                 <SlideRenderer code={code} item={s.item} page={s.page} role="viewer" thumb />
               </LazyThumb>
+              <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[10px] text-slate-200 tabular-nums">
+                {i + 1}
+              </span>
             </button>
           ))}
         </div>
+        <span className="text-sm text-slate-400 tabular-nums lg:hidden">
+          {slides.length ? cur + 1 : 0}/{slides.length}
+        </span>
         <button
           onClick={() => go(cur + 1)}
           disabled={cur < 0 || cur >= slides.length - 1}
-          className={btn}
+          aria-label="Next slide"
+          className={`${iconBtn} size-10 bg-indigo-500 text-white hover:bg-indigo-400 disabled:bg-white/5`}
         >
-          Next ▶
+          <ChevronRight className="size-5" />
         </button>
-      </div>
+      </footer>
+
+      <ConfirmDialog
+        open={!!confirm}
+        options={confirm}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => {
+          const run = confirm?.run;
+          setConfirm(null);
+          run?.();
+        }}
+      />
     </div>
+  );
+}
+
+function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+      {children}
+    </kbd>
   );
 }

@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { LIMITS } from "../../shared/protocol";
@@ -5,7 +6,9 @@ import type { DeckItem, ItemType, SessionMeta } from "../../shared/protocol";
 import { api, uploadFile } from "../lib/api";
 import { countPdfPages } from "../lib/pdf";
 import { countPptxSlides } from "../lib/pptx";
+import { EASE_OUT, springFast } from "../lib/motion";
 import { navigate } from "../lib/nav";
+import { CopyButton } from "./CopyButton";
 
 function inferType(f: File): ItemType | null {
   const ext = f.name.split(".").pop()?.toLowerCase() ?? "";
@@ -27,32 +30,15 @@ const FALLBACK_MIME: Partial<Record<ItemType, string>> = {
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 
+/** Soft hairline + shadow instead of a solid border. */
+const ring = "shadow-[0_0_0_1px_rgba(148,163,184,0.12),0_8px_24px_-12px_rgba(0,0,0,0.6)]";
+
 const fmtSize = (n?: number) =>
   n == null
     ? ""
     : n > 1048576
       ? `${(n / 1048576).toFixed(1)} MB`
       : `${Math.max(1, Math.round(n / 1024))} KB`;
-
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <button
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          setDone(true);
-          setTimeout(() => setDone(false), 1500);
-        } catch {
-          window.prompt("Copy this:", text);
-        }
-      }}
-      className="rounded-lg bg-slate-700 px-3 py-1.5 text-sm hover:bg-slate-600"
-    >
-      {done ? "Copied!" : label}
-    </button>
-  );
-}
 
 interface UploadState {
   name: string;
@@ -182,9 +168,14 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
     const j = i + d;
     if (j < 0 || j >= order.length) return;
     [order[i], order[j]] = [order[j], order[i]];
+    // Optimistic: move immediately so the layout animation starts on click, not after the round trip.
+    const prev = meta;
+    const byId = new Map(meta.items.map((x) => [x.id, x]));
+    setMeta({ ...meta, items: order.map((id) => byId.get(id)!) });
     try {
       setMeta(await api.update(code, token, { order }));
     } catch (e) {
+      setMeta(prev);
       addError(e instanceof Error ? e.message : "Reorder failed");
     }
   };
@@ -241,22 +232,31 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
         <button
           onClick={onPresent}
           disabled={readyCount === 0}
-          className="rounded-lg bg-indigo-600 px-5 py-2.5 font-medium hover:bg-indigo-500 disabled:opacity-40"
+          className="rounded-xl bg-indigo-500 px-5 py-2.5 font-medium text-white shadow-[0_8px_24px_-8px_oklch(0.55_0.2_275/0.7)] hover:bg-indigo-400 disabled:opacity-40 disabled:shadow-none"
         >
           Start presenting
         </button>
       </header>
 
-      {errors.length > 0 && (
-        <div className="space-y-1 rounded-lg border border-red-900 bg-red-950/50 p-3 text-sm text-red-300">
-          {errors.map((e, i) => (
-            <p key={i}>{e}</p>
-          ))}
-          <button className="underline" onClick={() => setErrors([])}>
-            Dismiss
-          </button>
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {errors.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: -6, filter: "blur(4px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+            exit={{ opacity: 0, filter: "blur(2px)", transition: { duration: 0.12 } }}
+            transition={springFast}
+            role="alert"
+            className="space-y-1 rounded-xl border border-red-900/70 bg-red-950/50 p-3 text-sm text-red-300"
+          >
+            {errors.map((e, i) => (
+              <p key={i}>{e}</p>
+            ))}
+            <button className="underline" onClick={() => setErrors([])}>
+              Dismiss
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <section className="space-y-4">
@@ -313,57 +313,71 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
             {meta.items.length === 0 && (
               <li className="py-6 text-center text-slate-500">No content yet.</li>
             )}
-            {meta.items.map((it, i) => (
-              <li
-                key={it.id}
-                className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900 p-3"
-              >
-                <span className="w-6 text-center text-sm text-slate-500">{i + 1}</span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{it.name}</p>
-                  <p className="text-xs text-slate-400">
-                    <span className="uppercase">{it.type}</span>
-                    {it.size ? ` · ${fmtSize(it.size)}` : ""} · {statusBadge(it, uploads[it.id])}
-                  </p>
-                  {it.status === "uploading" && uploads[it.id] && !uploads[it.id].error && (
-                    <div className="mt-1 h-1 overflow-hidden rounded bg-slate-700">
-                      <div
-                        className="h-full bg-indigo-500"
-                        style={{ width: `${uploads[it.id].progress * 100}%` }}
-                      />
-                    </div>
-                  )}
-                </div>
-                <button
-                  onClick={() => move(i, -1)}
-                  disabled={i === 0}
-                  aria-label="Move up"
-                  className="rounded px-2 py-1 hover:bg-slate-800 disabled:opacity-30"
+            {/* New items materialize, removed ones fade out quietly, and reordering animates
+                position so you can see where an item went. */}
+            <AnimatePresence initial={false} mode="popLayout">
+              {meta.items.map((it, i) => (
+                <motion.li
+                  key={it.id}
+                  layout="position"
+                  initial={{ opacity: 0, y: 8, filter: "blur(4px)" }}
+                  animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                  exit={{
+                    opacity: 0,
+                    scale: 0.98,
+                    filter: "blur(2px)",
+                    transition: { duration: 0.15, ease: EASE_OUT },
+                  }}
+                  transition={springFast}
+                  className={`flex items-center gap-3 rounded-xl bg-slate-900 p-3 ${ring}`}
                 >
-                  ↑
-                </button>
-                <button
-                  onClick={() => move(i, 1)}
-                  disabled={i === meta.items.length - 1}
-                  aria-label="Move down"
-                  className="rounded px-2 py-1 hover:bg-slate-800 disabled:opacity-30"
-                >
-                  ↓
-                </button>
-                <button
-                  onClick={() => remove(it.id)}
-                  aria-label="Delete"
-                  className="rounded px-2 py-1 text-red-400 hover:bg-slate-800"
-                >
-                  ✕
-                </button>
-              </li>
-            ))}
+                  <span className="w-6 text-center text-sm text-slate-500">{i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{it.name}</p>
+                    <p className="text-xs text-slate-400">
+                      <span className="uppercase">{it.type}</span>
+                      {it.size ? ` · ${fmtSize(it.size)}` : ""} · {statusBadge(it, uploads[it.id])}
+                    </p>
+                    {it.status === "uploading" && uploads[it.id] && !uploads[it.id].error && (
+                      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-slate-800">
+                        <div
+                          className="h-full origin-left rounded-full bg-indigo-400 transition-transform duration-200 ease-linear"
+                          style={{ transform: `scaleX(${uploads[it.id].progress})` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => move(i, -1)}
+                    disabled={i === 0}
+                    aria-label="Move up"
+                    className="rounded px-2 py-1 hover:bg-slate-800 disabled:opacity-30"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    onClick={() => move(i, 1)}
+                    disabled={i === meta.items.length - 1}
+                    aria-label="Move down"
+                    className="rounded px-2 py-1 hover:bg-slate-800 disabled:opacity-30"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    onClick={() => remove(it.id)}
+                    aria-label="Delete"
+                    className="rounded px-2 py-1 text-red-400 hover:bg-slate-800"
+                  >
+                    ✕
+                  </button>
+                </motion.li>
+              ))}
+            </AnimatePresence>
           </ul>
         </section>
 
         <aside className="space-y-4">
-          <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+          <div className={`space-y-3 rounded-2xl bg-slate-900/70 p-4 ${ring}`}>
             <h2 className="text-sm font-semibold text-slate-300">Share with viewers</h2>
             <p className="text-center font-mono text-5xl font-bold tracking-[0.2em]">{code}</p>
             {qr && (
@@ -388,7 +402,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
             <CopyButton text={presenterLink} label="Copy presenter link" />
           </div>
 
-          <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 text-sm">
+          <div className={`space-y-3 rounded-2xl bg-slate-900/70 p-4 text-sm ${ring}`}>
             <label className="flex cursor-pointer items-start gap-3">
               <input
                 type="checkbox"

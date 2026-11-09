@@ -121,6 +121,7 @@ function Live({ code, token, initial }: { code: string; token: string; initial: 
         meta={local}
         state={s.state}
         viewers={s.viewers}
+        connected={s.connected}
         offset={s.offset}
         send={s.send}
         onEdit={() => setPresenting(false)}

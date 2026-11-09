@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+@theme {
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
 :root {
   color-scheme: dark;
 }
@@ -12,8 +16,37 @@ body,
 
 body {
   margin: 0;
-  background: #0f172a;
+  background: #0b1120;
   color: #e2e8f0;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+@layer base {
+  /* Tactile press feedback for every button (Emil: scale 0.97, fast, custom ease).
+     Utilities still override `transition-property` where a component sets its own. */
+  button {
+    transition-property: transform, background-color, border-color, color, opacity;
+    transition-duration: 160ms;
+    transition-timing-function: var(--ease-out-strong);
+  }
+  button:not(:disabled):active {
+    transform: scale(0.97);
+  }
+}
+
+/* Reduced motion: keep end states, drop the movement. Motion components also follow
+   this through <MotionConfig reducedMotion="user">. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  button:not(:disabled):active {
+    transform: none;
+  }
 }

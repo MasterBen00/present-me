@@ -190,6 +190,8 @@ function PptxSlide({ code, item, page, thumb }: SlideRendererProps) {
 function VideoSlide({ code, item, media, role, offset = 0, onMedia }: SlideRendererProps) {
   const ref = useRef<HTMLVideoElement>(null);
   const [blocked, setBlocked] = useState(false);
+  // Viewers start muted (browsers only allow muted autoplay) until they tap for sound.
+  const [muted, setMuted] = useState(role !== "presenter");
   const isPresenter = role === "presenter";
 
   useEffect(() => {
@@ -222,7 +224,7 @@ function VideoSlide({ code, item, media, role, offset = 0, onMedia }: SlideRende
         src={fileUrl(code, item)}
         className="max-h-full max-w-full"
         controls={isPresenter}
-        muted={!isPresenter}
+        muted={!isPresenter && muted}
         playsInline
         preload="auto"
         onPlay={report}
@@ -236,6 +238,7 @@ function VideoSlide({ code, item, media, role, offset = 0, onMedia }: SlideRende
             const v = ref.current;
             if (!v) return;
             v.muted = false;
+            setMuted(false);
             v.currentTime = expectedTime(media, offset);
             void v.play().then(() => setBlocked(false));
           }}
@@ -243,7 +246,40 @@ function VideoSlide({ code, item, media, role, offset = 0, onMedia }: SlideRende
           Tap to enable sound / play
         </button>
       )}
+      {!isPresenter && !blocked && muted && media?.playing && (
+        <SoundButton
+          onClick={() => {
+            if (ref.current) ref.current.muted = false;
+            setMuted(false);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** Shown to viewers while a playing video is muted. */
+function SoundButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className="absolute bottom-4 left-4 z-10 inline-flex items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-sm font-medium text-white shadow-[0_0_0_1px_rgba(255,255,255,0.15)] backdrop-blur hover:bg-black/85"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        className="size-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden
+      >
+        <path d="M11 5 6 9H2v6h4l5 4z" />
+        <path d="m23 9-6 6M17 9l6 6" />
+      </svg>
+      Tap for sound
+    </button>
   );
 }
 
@@ -398,28 +434,12 @@ function YouTubeSlide({ item, media, role, offset = 0, onMedia }: SlideRendererP
         </button>
       )}
       {!isPresenter && !blocked && muted && ready && media?.playing && (
-        <button
+        <SoundButton
           onClick={() => {
             playerRef.current?.unMute();
             setMuted(false);
           }}
-          className="absolute bottom-4 left-4 z-10 inline-flex items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-sm font-medium text-white shadow-[0_0_0_1px_rgba(255,255,255,0.15)] backdrop-blur hover:bg-black/85"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            className="size-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-          >
-            <path d="M11 5 6 9H2v6h4l5 4z" />
-            <path d="m23 9-6 6M17 9l6 6" />
-          </svg>
-          Tap for sound
-        </button>
+        />
       )}
     </div>
   );

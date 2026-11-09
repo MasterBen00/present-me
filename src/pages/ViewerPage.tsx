@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Backdrop, glass, stageShadow } from "../components/Backdrop";
 import { Maximize, Minimize } from "../components/icons";
 import { InkLayer } from "../components/InkLayer";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { SlideRenderer } from "../components/SlideRenderer";
 import { api, ApiError } from "../lib/api";
 import { EASE_OUT, enter, spring, stagger } from "../lib/motion";
@@ -21,11 +22,11 @@ function Screen({ title, text }: { title: string; text?: string }) {
       animate="show"
       className="flex min-h-full flex-col items-center justify-center gap-3 px-6 text-center"
     >
-      <motion.h1 variants={enter} className="text-2xl font-semibold text-white">
+      <motion.h1 variants={enter} className="text-2xl font-semibold text-fg">
         {title}
       </motion.h1>
       {text && (
-        <motion.p variants={enter} className="max-w-md text-slate-400">
+        <motion.p variants={enter} className="max-w-md text-muted">
           {text}
         </motion.p>
       )}
@@ -33,7 +34,7 @@ function Screen({ title, text }: { title: string; text?: string }) {
       <motion.div variants={enter} className="mt-2">
         <button
           onClick={() => navigate("/")}
-          className="rounded-xl bg-slate-800 px-4 py-2 hover:bg-slate-700"
+          className="rounded-xl bg-surface-3 px-4 py-2 hover:bg-surface-4"
         >
           Home
         </button>
@@ -131,7 +132,7 @@ function Viewer({ code }: { code: string }) {
   const hideChrome = fs && !awake && s.connected && !!item;
 
   const live = (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-2.5 py-1 text-xs font-medium">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium">
       <span className={`size-1.5 rounded-full ${s.connected ? "bg-red-500" : "bg-amber-400"}`} />
       {s.connected ? "LIVE" : "Reconnecting"}
     </span>
@@ -139,6 +140,7 @@ function Viewer({ code }: { code: string }) {
 
   const stage = (
     <div
+      data-theme="dark"
       className={`relative aspect-video overflow-hidden bg-black ${
         fs
           ? "w-[min(100cqw,calc(100cqh*16/9))]"
@@ -157,8 +159,8 @@ function Viewer({ code }: { code: string }) {
         />
       ) : (
         <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-          <p className="font-medium text-white">Waiting for the presenter…</p>
-          <p className="text-sm text-slate-400">Slides will appear here as soon as they start.</p>
+          <p className="font-medium text-fg">Waiting for the presenter…</p>
+          <p className="text-sm text-muted">Slides will appear here as soon as they start.</p>
         </div>
       )}
       <InkLayer strokes={s.ink} />
@@ -188,10 +190,12 @@ function Viewer({ code }: { code: string }) {
   return (
     <div
       ref={rootRef}
+      // Full screen is always dark: the slide fills a black screen.
+      data-theme={fs ? "dark" : undefined}
       onPointerMove={fs ? wake : undefined}
       onPointerDown={fs ? wake : undefined}
-      className={`relative flex h-full flex-col overflow-hidden text-slate-200 ${
-        fs ? "bg-black" : "bg-[#070a18] phone-landscape:bg-black"
+      className={`relative flex h-full flex-col overflow-hidden text-fg-2 ${
+        fs ? "bg-black" : "bg-page phone-landscape:bg-black"
       } ${hideChrome ? "cursor-none" : ""}`}
     >
       {!fs && (
@@ -211,17 +215,18 @@ function Viewer({ code }: { code: string }) {
         }`}
       >
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold text-white">{s.meta.title}</p>
-          <p className="text-xs text-slate-400">
-            Code <span className="font-mono tracking-wider text-slate-300">{code}</span>
+          <p className="truncate font-semibold text-fg">{s.meta.title}</p>
+          <p className="text-xs text-muted">
+            Code <span className="font-mono tracking-wider text-fg-2">{code}</span>
           </p>
         </div>
+        {!fs && <ThemeToggle />}
         {live}
         <button
           onClick={toggleFs}
           title="Full screen (F)"
           aria-label={fs ? "Exit full screen" : "Full screen"}
-          className="hidden size-10 items-center justify-center rounded-xl bg-white/[0.08] text-white hover:bg-white/15 sm:inline-flex"
+          className="hidden size-10 items-center justify-center rounded-xl bg-surface-2 text-fg hover:bg-surface-4 sm:inline-flex"
         >
           {fs ? <Minimize /> : <Maximize />}
         </button>
@@ -249,10 +254,10 @@ function Viewer({ code }: { code: string }) {
               : "relative phone-landscape:!hidden"
           }`}
         >
-          <span className="text-sm text-slate-300 tabular-nums">
-            Slide <span className="font-semibold text-white">{cur + 1}</span> of {slides.length}
+          <span className="text-sm text-fg-2 tabular-nums">
+            Slide <span className="font-semibold text-fg">{cur + 1}</span> of {slides.length}
           </span>
-          <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
+          <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface-3">
             {/* Instant, like the slide change it reflects. */}
             <div
               className="h-full origin-left rounded-full bg-gradient-to-r from-indigo-400 to-violet-400"
@@ -267,19 +272,19 @@ function Viewer({ code }: { code: string }) {
         <section className="relative mt-4 space-y-4 px-4 pb-6 sm:hidden phone-landscape:hidden">
           <div className={`space-y-3 rounded-2xl p-4 ${glass}`}>
             <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-300 tabular-nums">
+              <span className="text-fg-2 tabular-nums">
                 {slides.length ? (
                   <>
-                    Slide <span className="font-semibold text-white">{cur + 1}</span> of{" "}
+                    Slide <span className="font-semibold text-fg">{cur + 1}</span> of{" "}
                     {slides.length}
                   </>
                 ) : (
                   "No slides yet"
                 )}
               </span>
-              <span className="text-xs text-slate-400">Following the presenter</span>
+              <span className="text-xs text-muted">Following the presenter</span>
             </div>
-            <div className="h-1 overflow-hidden rounded-full bg-white/10">
+            <div className="h-1 overflow-hidden rounded-full bg-surface-3">
               <div
                 className="h-full origin-left rounded-full bg-gradient-to-r from-indigo-400 to-violet-400"
                 style={{ transform: `scaleX(${progress})` }}
@@ -292,7 +297,7 @@ function Viewer({ code }: { code: string }) {
           >
             <Maximize /> Watch full screen
           </button>
-          <p className="text-center text-xs text-slate-500">
+          <p className="text-center text-xs text-subtle">
             Tip: turn your phone sideways for a bigger slide.
           </p>
         </section>
@@ -307,7 +312,7 @@ function Viewer({ code }: { code: string }) {
             animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
             exit={{ opacity: 0, filter: "blur(2px)", transition: { duration: 0.15 } }}
             transition={spring}
-            className="absolute bottom-6 left-1/2 z-20 -ml-[5.5rem] w-44 rounded-full bg-amber-500/15 px-4 py-2 text-center text-sm text-amber-200 shadow-[0_0_0_1px_rgba(251,191,36,0.3)] backdrop-blur"
+            className="absolute bottom-6 left-1/2 z-20 -ml-[5.5rem] w-44 rounded-full bg-amber-500/15 px-4 py-2 text-center text-sm text-warn shadow-[0_0_0_1px_rgba(251,191,36,0.3)] backdrop-blur"
           >
             Reconnecting…
           </motion.div>

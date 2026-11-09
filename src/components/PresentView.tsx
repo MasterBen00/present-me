@@ -32,6 +32,7 @@ import {
 } from "./icons";
 import { InkLayer } from "./InkLayer";
 import { SlideRenderer } from "./SlideRenderer";
+import { ThemeToggle } from "./ThemeToggle";
 
 interface Props {
   code: string;
@@ -92,10 +93,10 @@ function LazyThumb({ children }: { children: React.ReactNode }) {
 }
 
 const toolBtn =
-  "inline-flex size-10 items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent";
-const toolOn = "!bg-white !text-slate-900";
-const pill = "inline-flex items-center gap-1.5 rounded-full bg-white/[0.07] px-2.5 py-1 text-xs";
-const label = "text-[11px] font-medium tracking-wider text-slate-400 uppercase";
+  "inline-flex size-10 items-center justify-center rounded-xl text-fg-2 hover:bg-surface-3 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent";
+const toolOn = "!bg-fg !text-page";
+const pill = "inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-xs";
+const label = "text-[11px] font-medium tracking-wider text-muted uppercase";
 
 /**
  * Presenter control screen.
@@ -283,9 +284,8 @@ export function PresentView({
     });
 
   const counter = (
-    <span className="min-w-14 text-center text-sm text-slate-300 tabular-nums">
-      <span className="font-semibold text-white">{slides.length ? cur + 1 : 0}</span> /{" "}
-      {slides.length}
+    <span className="min-w-14 text-center text-sm text-fg-2 tabular-nums">
+      <span className="font-semibold text-fg">{slides.length ? cur + 1 : 0}</span> / {slides.length}
     </span>
   );
 
@@ -343,10 +343,7 @@ export function PresentView({
   );
 
   return (
-    <div
-      ref={rootRef}
-      className="relative flex h-full flex-col overflow-hidden bg-[#070a18] text-slate-200"
-    >
+    <div ref={rootRef} className="relative flex h-full flex-col overflow-hidden bg-page text-fg-2">
       <Backdrop />
 
       {/* ── Top bar ─────────────────────────────────────────── */}
@@ -356,7 +353,7 @@ export function PresentView({
           <span className="hidden sm:inline">Edit deck</span>
         </button>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold text-white">{meta.title}</p>
+          <p className="truncate font-semibold text-fg">{meta.title}</p>
         </div>
         <div className="hidden items-center gap-1.5 md:flex">
           <span className={pill}>
@@ -374,13 +371,14 @@ export function PresentView({
               setStartedAt(Date.now());
               setNow(Date.now());
             }}
-            className={`${pill} hover:bg-white/15`}
+            className={`${pill} hover:bg-surface-4`}
             title="Elapsed time (click to reset)"
           >
             <Clock className="size-3.5" />
             <span className="font-mono tabular-nums">{fmtTime(elapsed)}</span>
           </button>
         </div>
+        <ThemeToggle className="hidden sm:inline-flex" />
         <button
           onClick={toggleFs}
           title="Full screen (F)"
@@ -391,7 +389,7 @@ export function PresentView({
         <button
           onClick={askDelete}
           title="Delete presentation"
-          className={`${toolBtn} hover:!text-rose-400`}
+          className={`${toolBtn} hover:!text-danger`}
         >
           <Trash />
         </button>
@@ -411,6 +409,7 @@ export function PresentView({
           <div className="flex items-center justify-center sm:min-h-[16rem] sm:flex-1 sm:[container-type:size]">
             <div
               ref={stageRef}
+              data-theme="dark"
               onPointerMove={onStageMove}
               onPointerLeave={() => tool === "pointer" && hidePointer()}
               className={`relative aspect-video w-full overflow-hidden rounded-2xl bg-black sm:w-[min(100cqw,calc(100cqh*16/9))] ${stageShadow} ${
@@ -429,9 +428,9 @@ export function PresentView({
                   onPdfPages={(n) => onPdfPages(slide.item.id, n)}
                 />
               ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-2 text-slate-400">
+                <div className="flex h-full flex-col items-center justify-center gap-2 text-muted">
                   <p>Nothing to present yet.</p>
-                  <button onClick={onEdit} className="text-sm text-indigo-300 hover:underline">
+                  <button onClick={onEdit} className="text-sm text-accent hover:underline">
                     Add slides
                   </button>
                 </div>
@@ -463,7 +462,7 @@ export function PresentView({
               >
                 <ChevronRight className="size-5" />
               </button>
-              <span className="mx-1.5 h-6 w-px bg-white/10" />
+              <span className="mx-1.5 h-6 w-px bg-surface-3" />
               {tools}
             </div>
           </div>
@@ -479,7 +478,7 @@ export function PresentView({
               <button
                 onClick={() => go(cur - 1)}
                 disabled={cur <= 0}
-                className="flex h-16 items-center justify-center gap-1 rounded-2xl bg-white/[0.07] text-lg font-medium disabled:opacity-30"
+                className="flex h-16 items-center justify-center gap-1 rounded-2xl bg-surface-2 text-lg font-medium disabled:opacity-30"
               >
                 <ChevronLeft className="size-6" /> Prev
               </button>
@@ -502,13 +501,14 @@ export function PresentView({
             <button
               onClick={() => go(cur + 1)}
               disabled={!next}
-              className="block aspect-video w-full overflow-hidden rounded-xl bg-black shadow-[0_0_0_1px_rgba(255,255,255,0.08)] hover:shadow-[0_0_0_2px_rgb(129,140,248)] disabled:cursor-default disabled:hover:shadow-[0_0_0_1px_rgba(255,255,255,0.08)]"
+              data-theme="dark"
+              className="block aspect-video w-full overflow-hidden rounded-xl bg-black shadow-[0_0_0_1px_var(--line)] hover:shadow-[0_0_0_2px_rgb(129,140,248)] disabled:cursor-default disabled:hover:shadow-[0_0_0_1px_var(--line)]"
               aria-label="Go to next slide"
             >
               {next ? (
                 <SlideRenderer code={code} item={next.item} page={next.page} role="viewer" thumb />
               ) : (
-                <span className="flex h-full items-center justify-center text-sm text-slate-500">
+                <span className="flex h-full items-center justify-center text-sm text-subtle">
                   End of deck
                 </span>
               )}
@@ -531,10 +531,13 @@ export function PresentView({
                   className={`flex shrink-0 items-center gap-3 rounded-xl p-1.5 text-left lg:w-full ${
                     i === cur
                       ? "bg-indigo-500/20 shadow-[0_0_0_1px_rgb(129,140,248)]"
-                      : "hover:bg-white/5"
+                      : "hover:bg-surface-1"
                   }`}
                 >
-                  <span className="relative h-14 w-24 shrink-0 overflow-hidden rounded-lg bg-black">
+                  <span
+                    data-theme="dark"
+                    className="relative h-14 w-24 shrink-0 overflow-hidden rounded-lg bg-black"
+                  >
                     <LazyThumb>
                       <SlideRenderer code={code} item={s.item} page={s.page} role="viewer" thumb />
                     </LazyThumb>
@@ -543,10 +546,10 @@ export function PresentView({
                     </span>
                   </span>
                   <span className="hidden min-w-0 lg:block">
-                    <span className="block text-xs text-slate-400 tabular-nums">
+                    <span className="block text-xs text-muted tabular-nums">
                       {i + 1} · {TYPE_LABEL[s.item.type]}
                     </span>
-                    <span className="block truncate text-sm text-slate-200">
+                    <span className="block truncate text-sm text-fg-2">
                       {s.item.name}
                       {s.item.pages > 1 ? ` · p${s.page}` : ""}
                     </span>
@@ -566,7 +569,7 @@ export function PresentView({
             )}
             <div className="min-w-0 flex-1">
               <p className={label}>Join at code</p>
-              <p className="mt-0.5 font-mono text-2xl font-semibold tracking-[0.18em] text-white">
+              <p className="mt-0.5 font-mono text-2xl font-semibold tracking-[0.18em] text-fg">
                 {code}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -576,7 +579,7 @@ export function PresentView({
             </div>
           </section>
 
-          <p className="hidden flex-wrap gap-x-3 gap-y-1 px-1 text-[11px] text-slate-500 lg:flex">
+          <p className="hidden flex-wrap gap-x-3 gap-y-1 px-1 text-[11px] text-subtle lg:flex">
             <span>
               <Kbd>←</Kbd>
               <Kbd>→</Kbd> slides
@@ -619,7 +622,7 @@ export function PresentView({
 
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="mr-0.5 rounded border border-white/10 bg-white/5 px-1 py-px font-mono text-[10px] text-slate-300">
+    <kbd className="mr-0.5 rounded border border-line-2 bg-surface-1 px-1 py-px font-mono text-[10px] text-fg-2">
       {children}
     </kbd>
   );

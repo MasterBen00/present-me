@@ -15,7 +15,27 @@
     <link rel="canonical" href="__ORIGIN__/" />
     <meta name="application-name" content="Present Me" />
     <meta name="theme-color" content="#070a18" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
+    <!-- Apply the saved theme before first paint (no flash). Mirrors src/lib/theme.ts. -->
+    <script>
+      (function () {
+        var p = null;
+        try {
+          p = localStorage.getItem("pm:theme");
+        } catch (e) {}
+        var t =
+          p === "light" || p === "dark"
+            ? p
+            : matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+        var r = document.documentElement;
+        r.dataset.theme = t;
+        r.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", t === "light" ? "#f5f6fb" : "#070a18");
+      })();
+    </script>
     <meta name="format-detection" content="telephone=no" />
 
     <!-- Icons & PWA -->

@@ -19,7 +19,7 @@ export function Switch({
       className="flex w-full items-center gap-3 rounded-xl text-left active:!transform-none"
     >
       <span
-        className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${checked ? "bg-indigo-500" : "bg-slate-700"}`}
+        className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${checked ? "bg-indigo-500" : "bg-surface-4"}`}
       >
         {/* Thumb slides with transform only. */}
         <span
@@ -27,8 +27,8 @@ export function Switch({
         />
       </span>
       <span>
-        <span className="block text-sm text-slate-200">{label}</span>
-        <span className="block text-xs text-slate-400">{hint}</span>
+        <span className="block text-sm text-fg-2">{label}</span>
+        <span className="block text-xs text-muted">{hint}</span>
       </span>
     </button>
   );

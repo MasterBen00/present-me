@@ -13,6 +13,7 @@ import { CopyButton } from "./CopyButton";
 import { ArrowDown, ArrowUp, Clock, Lock, Play, Trash, Upload, X, YouTube } from "./icons";
 import { SlideRenderer } from "./SlideRenderer";
 import { Switch } from "./Switch";
+import { ThemeToggle } from "./ThemeToggle";
 
 function inferType(f: File): ItemType | null {
   const ext = f.name.split(".").pop()?.toLowerCase() ?? "";
@@ -200,17 +201,17 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
   };
 
   const status = (it: DeckItem, up?: UploadState) => {
-    if (up?.error) return <span className="text-rose-400">Failed: {up.error}</span>;
+    if (up?.error) return <span className="text-danger">Failed: {up.error}</span>;
     if (it.status === "uploading")
       return (
-        <span className="text-amber-300 tabular-nums">
+        <span className="text-warn tabular-nums">
           Uploading{up ? ` ${Math.round(up.progress * 100)}%` : "…"}
         </span>
       );
     if (it.status === "error")
-      return <span className="text-rose-400">Error{it.error ? `: ${it.error}` : ""}</span>;
+      return <span className="text-danger">Error{it.error ? `: ${it.error}` : ""}</span>;
     return (
-      <span className="text-emerald-400">
+      <span className="text-ok">
         Ready
         {it.pages > 1 ? ` · ${it.pages} ${it.type === "pptx" ? "slides" : "pages"}` : ""}
       </span>
@@ -224,11 +225,11 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
   );
 
   return (
-    <div className="relative min-h-full bg-[#070a18] text-slate-200">
+    <div className="relative min-h-full bg-page text-fg-2">
       <Backdrop />
 
       {/* ── Top bar ───────────────────────────────────────── */}
-      <header className="sticky top-0 z-20 border-b border-white/5 bg-[#070a18]/70 backdrop-blur-xl">
+      <header className="sticky top-0 z-20 border-b border-line bg-page/70 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
           <button
             onClick={() => navigate("/")}
@@ -245,17 +246,18 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
             aria-label="Presentation title"
             maxLength={120}
-            className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-lg font-semibold text-white outline-none transition-colors duration-150 hover:border-white/10 focus:border-indigo-400 sm:text-xl"
+            className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-lg font-semibold text-fg outline-none transition-colors duration-150 hover:border-line-2 focus:border-indigo-400 sm:text-xl"
           />
-          <span className="hidden items-center gap-2 rounded-full bg-white/[0.07] px-3 py-1.5 text-xs sm:inline-flex">
-            <span className="text-slate-400">Code</span>
-            <span className="font-mono font-semibold tracking-widest text-white">{code}</span>
+          <span className="hidden items-center gap-2 rounded-full bg-surface-2 px-3 py-1.5 text-xs sm:inline-flex">
+            <span className="text-muted">Code</span>
+            <span className="font-mono font-semibold tracking-widest text-fg">{code}</span>
           </span>
+          <ThemeToggle className="shrink-0" />
           <button
             onClick={onPresent}
             disabled={ready.length === 0}
             title={ready.length === 0 ? "Add at least one slide first" : "Start presenting"}
-            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 text-sm font-semibold text-white shadow-[0_10px_28px_-10px_oklch(0.55_0.2_275/0.9)] hover:from-indigo-400 hover:to-violet-400 disabled:from-slate-700 disabled:to-slate-700 disabled:text-slate-400 disabled:shadow-none"
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 text-sm font-semibold text-white shadow-[0_10px_28px_-10px_oklch(0.55_0.2_275/0.9)] hover:from-indigo-400 hover:to-violet-400 disabled:from-surface-4 disabled:to-surface-4 disabled:text-muted disabled:shadow-none"
           >
             <Play className="size-3.5" />
             <span className="hidden sm:inline">Start presenting</span>
@@ -285,7 +287,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
             className={`group relative cursor-pointer overflow-hidden rounded-3xl border-2 border-dashed px-6 py-10 text-center outline-none transition-colors duration-150 focus-visible:border-indigo-400 sm:py-12 ${
               drag
                 ? "border-indigo-400 bg-indigo-500/10"
-                : "border-white/10 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.05]"
+                : "border-line-2 bg-surface-1 hover:border-line-3 hover:bg-surface-2"
             }`}
           >
             <div
@@ -295,12 +297,12 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
             >
               <Upload className="size-6" />
             </div>
-            <p className="mt-4 text-lg font-semibold text-white">
+            <p className="mt-4 text-lg font-semibold text-fg">
               {drag ? "Drop to add to your deck" : "Drop files to add slides"}
             </p>
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-sm text-muted">
               or{" "}
-              <span className="font-medium text-indigo-300 group-hover:underline">
+              <span className="font-medium text-accent group-hover:underline">
                 browse your computer
               </span>
             </p>
@@ -337,11 +339,11 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
               onChange={(e) => setYt(e.target.value)}
               placeholder="Paste a YouTube link"
               aria-label="YouTube link"
-              className="min-w-0 flex-1 bg-transparent py-2 text-slate-100 placeholder:text-slate-500 outline-none"
+              className="min-w-0 flex-1 bg-transparent py-2 text-fg placeholder:text-subtle outline-none"
             />
             <button
               disabled={!yt.trim()}
-              className="rounded-xl bg-white/10 px-4 py-2 text-sm font-medium text-white hover:bg-white/15 disabled:text-slate-500 disabled:hover:bg-white/10"
+              className="rounded-xl bg-surface-3 px-4 py-2 text-sm font-medium text-fg hover:bg-surface-4 disabled:text-subtle disabled:hover:bg-surface-3"
             >
               Add video
             </button>
@@ -355,7 +357,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
                 exit={{ opacity: 0, filter: "blur(2px)", transition: { duration: 0.12 } }}
                 transition={springFast}
                 role="alert"
-                className="flex items-start gap-3 rounded-2xl bg-rose-500/10 p-4 text-sm text-rose-200 shadow-[0_0_0_1px_rgba(244,63,94,0.3)]"
+                className="flex items-start gap-3 rounded-2xl bg-rose-500/10 p-4 text-sm text-danger shadow-[0_0_0_1px_rgba(244,63,94,0.3)]"
               >
                 <div className="min-w-0 flex-1 space-y-1">
                   {errors.map((e, i) => (
@@ -365,7 +367,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
                 <button
                   onClick={() => setErrors([])}
                   aria-label="Dismiss errors"
-                  className="rounded-lg p-1 text-rose-300 hover:bg-white/10"
+                  className="rounded-lg p-1 text-danger hover:bg-surface-3"
                 >
                   <X />
                 </button>
@@ -375,17 +377,17 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
 
           <div>
             <div className="mb-3 flex items-baseline justify-between px-1">
-              <h2 className="font-semibold text-white">Your deck</h2>
-              <p className="text-sm text-slate-400 tabular-nums">
+              <h2 className="font-semibold text-fg">Your deck</h2>
+              <p className="text-sm text-muted tabular-nums">
                 {meta.items.length} item{meta.items.length === 1 ? "" : "s"} · {slideCount} slide
                 {slideCount === 1 ? "" : "s"}
               </p>
             </div>
 
             {meta.items.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-white/10 px-6 py-10 text-center">
-                <p className="text-slate-300">Nothing here yet</p>
-                <p className="mt-1 text-sm text-slate-500">
+              <div className="rounded-2xl border border-dashed border-line-2 px-6 py-10 text-center">
+                <p className="text-fg-2">Nothing here yet</p>
+                <p className="mt-1 text-sm text-subtle">
                   Add a PDF or PowerPoint above. Images, videos and YouTube links become single
                   slides.
                 </p>
@@ -412,11 +414,14 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
                         transition={springFast}
                         className={`flex items-center gap-3 rounded-2xl p-2 pr-3 ${glass}`}
                       >
-                        <div className="relative aspect-video w-24 shrink-0 overflow-hidden rounded-xl bg-black sm:w-32">
+                        <div
+                          data-theme="dark"
+                          className="relative aspect-video w-24 shrink-0 overflow-hidden rounded-xl bg-black sm:w-32"
+                        >
                           {it.status === "ready" ? (
                             <SlideRenderer code={code} item={it} page={1} role="viewer" thumb />
                           ) : (
-                            <div className="flex h-full items-center justify-center text-slate-600">
+                            <div className="flex h-full items-center justify-center text-subtle">
                               <Upload />
                             </div>
                           )}
@@ -425,8 +430,8 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
                           </span>
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium text-white">{it.name}</p>
-                          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+                          <p className="truncate font-medium text-fg">{it.name}</p>
+                          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                             <span
                               className={`rounded-full px-2 py-0.5 ${TYPE_STYLE[it.type].chip}`}
                             >
@@ -436,7 +441,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
                             {status(it, up)}
                           </p>
                           {it.status === "uploading" && up && !up.error && (
-                            <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10">
+                            <div className="mt-2 h-1 overflow-hidden rounded-full bg-surface-3">
                               <div
                                 className="h-full origin-left rounded-full bg-gradient-to-r from-indigo-400 to-violet-400 transition-transform duration-200 ease-linear"
                                 style={{ transform: `scaleX(${up.progress})` }}
@@ -465,7 +470,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
                         <button
                           onClick={() => remove(it.id)}
                           aria-label={`Remove ${it.name}`}
-                          className={`${iconBtn} hover:!bg-rose-500/15 hover:!text-rose-300`}
+                          className={`${iconBtn} hover:!bg-rose-500/15 hover:!text-danger`}
                         >
                           <Trash />
                         </button>
@@ -481,10 +486,10 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
         {/* ── Sidebar ──────────────────────────────────────── */}
         <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
           <section className={`rounded-3xl p-5 ${glass}`}>
-            <p className="text-[11px] font-medium tracking-wider text-slate-400 uppercase">
+            <p className="text-[11px] font-medium tracking-wider text-muted uppercase">
               Audience joins with
             </p>
-            <p className="mt-1 bg-gradient-to-r from-white to-indigo-200 bg-clip-text font-mono text-4xl font-bold tracking-[0.18em] text-transparent">
+            <p className="mt-1 bg-gradient-to-r from-fg to-accent bg-clip-text font-mono text-4xl font-bold tracking-[0.18em] text-transparent">
               {code}
             </p>
             <div className="mt-4 flex items-center gap-4">
@@ -496,7 +501,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
                 />
               )}
               <div className="min-w-0 space-y-2">
-                <p className="text-xs break-all text-slate-400">{viewerLink}</p>
+                <p className="text-xs break-all text-muted">{viewerLink}</p>
                 <div className="flex flex-wrap gap-2">
                   <CopyButton text={viewerLink} label="Link" />
                   <CopyButton text={code} label="Code" />
@@ -506,10 +511,10 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
           </section>
 
           <section className="rounded-3xl bg-amber-500/[0.07] p-5 shadow-[0_0_0_1px_rgba(245,158,11,0.25)]">
-            <p className="flex items-center gap-2 text-sm font-semibold text-amber-200">
+            <p className="flex items-center gap-2 text-sm font-semibold text-warn">
               <Lock /> Your presenter link
             </p>
-            <p className="mt-1 text-xs text-amber-100/70">
+            <p className="mt-1 text-xs text-warn-soft">
               This is the only key to control and delete this presentation. Save it somewhere
               private; there's no account to recover it.
             </p>
@@ -523,7 +528,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
               label="Delete everything when it ends"
               hint="Off: viewers can revisit until it expires."
             />
-            <p className="flex items-center gap-2 text-xs text-slate-400">
+            <p className="flex items-center gap-2 text-xs text-muted">
               <Clock className="size-3.5" />
               Expires{" "}
               {new Date(meta.expiresAt).toLocaleDateString(undefined, { dateStyle: "medium" })}
@@ -536,12 +541,12 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
 }
 
 const iconBtn =
-  "inline-flex size-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white disabled:opacity-25 disabled:hover:bg-transparent";
+  "inline-flex size-8 items-center justify-center rounded-lg text-muted hover:bg-surface-3 hover:text-fg disabled:opacity-25 disabled:hover:bg-transparent";
 
 const TYPE_STYLE: Record<DeckItem["type"], { label: string; chip: string }> = {
-  pdf: { label: "PDF", chip: "bg-rose-500/15 text-rose-300" },
-  pptx: { label: "PowerPoint", chip: "bg-orange-500/15 text-orange-300" },
-  image: { label: "Image", chip: "bg-emerald-500/15 text-emerald-300" },
-  video: { label: "Video", chip: "bg-sky-500/15 text-sky-300" },
-  youtube: { label: "YouTube", chip: "bg-red-500/15 text-red-300" },
+  pdf: { label: "PDF", chip: "bg-rose-500/15 text-rose-700 dark:text-rose-300" },
+  pptx: { label: "PowerPoint", chip: "bg-orange-500/15 text-orange-700 dark:text-orange-300" },
+  image: { label: "Image", chip: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
+  video: { label: "Video", chip: "bg-sky-500/15 text-sky-700 dark:text-sky-300" },
+  youtube: { label: "YouTube", chip: "bg-red-500/15 text-red-700 dark:text-red-300" },
 };

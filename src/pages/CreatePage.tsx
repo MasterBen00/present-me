@@ -66,13 +66,13 @@ export function CreatePage() {
         <motion.header variants={enter} className="mb-2 flex items-center gap-3">
           <Logo />
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-white">Present Me</h1>
-            <p className="text-sm text-slate-400">Present live. Viewers follow every slide.</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-fg">Present Me</h1>
+            <p className="text-sm text-muted">Present live. Viewers follow every slide.</p>
           </div>
         </motion.header>
 
         <motion.form variants={enter} onSubmit={create} className={card}>
-          <h2 className="text-sm font-medium text-slate-300">New presentation</h2>
+          <h2 className="text-sm font-medium text-fg-2">New presentation</h2>
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -114,17 +114,17 @@ export function CreatePage() {
         </motion.form>
 
         <motion.form variants={enter} onSubmit={doJoin} className={card}>
-          <h2 className="text-sm font-medium text-slate-300">Join as a viewer</h2>
+          <h2 className="text-sm font-medium text-fg-2">Join as a viewer</h2>
           <CodeInput value={join} onChange={setJoin} />
           <button
             disabled={join.length !== CODE_LENGTH}
-            className="h-11 w-full rounded-xl bg-slate-800 font-medium text-slate-100 hover:bg-slate-700 disabled:text-slate-500 disabled:hover:bg-slate-800"
+            className="h-11 w-full rounded-xl bg-surface-3 font-medium text-fg hover:bg-surface-4 disabled:text-subtle disabled:hover:bg-surface-3"
           >
             Join
           </button>
         </motion.form>
 
-        <motion.p variants={enter} className="text-center text-xs text-slate-500">
+        <motion.p variants={enter} className="text-center text-xs text-subtle">
           No accounts. Your presenter link is your key, so keep it private.
         </motion.p>
 
@@ -137,9 +137,9 @@ export function CreatePage() {
 }
 
 const card =
-  "space-y-4 rounded-2xl bg-slate-900/70 p-5 shadow-[0_0_0_1px_rgba(148,163,184,0.12),0_12px_32px_-12px_rgba(0,0,0,0.6)] backdrop-blur";
+  "space-y-4 rounded-2xl bg-surface-card p-5 shadow-[0_0_0_1px_var(--line-2),0_12px_32px_-12px_var(--shadow)] backdrop-blur";
 const field =
-  "w-full rounded-xl border border-slate-700/80 bg-slate-950/60 px-3.5 py-2.5 text-slate-100 placeholder:text-slate-500 outline-none transition-colors duration-150 focus:border-indigo-400";
+  "w-full rounded-xl border border-line-2 bg-field px-3.5 py-2.5 text-fg placeholder:text-subtle outline-none transition-colors duration-150 focus:border-indigo-400";
 
 function Logo() {
   return (
@@ -178,10 +178,10 @@ function CodeInput({ value, onChange }: { value: string; onChange: (v: string) =
           return (
             <div
               key={i}
-              className={`flex h-14 items-center justify-center rounded-xl border bg-slate-950/60 font-mono text-2xl font-semibold text-white transition-[border-color,box-shadow] duration-150 ${
+              className={`flex h-14 items-center justify-center rounded-xl border bg-field font-mono text-2xl font-semibold text-fg transition-[border-color,box-shadow] duration-150 ${
                 active
                   ? "border-indigo-400 shadow-[0_0_0_3px_oklch(0.6_0.2_275/0.25)]"
-                  : "border-slate-700/80"
+                  : "border-line-2"
               }`}
             >
               {ch && (

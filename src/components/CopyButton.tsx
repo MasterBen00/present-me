@@ -30,13 +30,13 @@ export function CopyButton({
           window.prompt("Copy this:", text);
         }
       }}
-      className={`inline-flex items-center rounded-lg bg-white/5 px-3 py-1.5 text-sm text-slate-200 hover:bg-white/10 ${className}`}
+      className={`inline-flex items-center rounded-lg bg-surface-1 px-3 py-1.5 text-sm text-fg-2 hover:bg-surface-3 ${className}`}
     >
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.span
           key={done ? "done" : "idle"}
           {...swap}
-          className={`flex items-center gap-1.5 ${done ? "text-emerald-300" : ""}`}
+          className={`flex items-center gap-1.5 ${done ? "text-ok" : ""}`}
         >
           {done ? <Check /> : <Copy />}
           {done ? "Copied" : label}

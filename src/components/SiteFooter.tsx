@@ -1,14 +1,15 @@
 import { SITE } from "../lib/site";
 import { Link } from "./Link";
+import { ThemeToggle } from "./ThemeToggle";
 
 /** Computed once at load; fine for a copyright line. */
 const YEAR = new Date().getFullYear();
 
-const link = "text-slate-400 transition-colors duration-150 hover:text-white";
+const link = "text-muted transition-colors duration-150 hover:text-fg";
 
 export function SiteFooter({ className = "" }: { className?: string }) {
   return (
-    <footer className={`text-xs text-slate-500 ${className}`}>
+    <footer className={`text-xs text-subtle ${className}`}>
       <nav aria-label="Site" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
         <Link href="/about" className={link}>
           About
@@ -20,7 +21,10 @@ export function SiteFooter({ className = "" }: { className?: string }) {
           Terms
         </Link>
       </nav>
-      <p className="mt-2 text-center">
+      <div className="mt-4 flex justify-center">
+        <ThemeToggle variant="segmented" />
+      </div>
+      <p className="mt-3 text-center">
         © {YEAR} {SITE.name} · Made by{" "}
         <a href={SITE.ownerUrl} target="_blank" rel="noopener" className={link}>
           {SITE.owner}

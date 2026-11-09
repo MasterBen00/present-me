@@ -68,19 +68,19 @@ export function ConfirmDialog({
             exit={{ opacity: 0, scale: 0.98, filter: "blur(2px)", transition: { duration: 0.12 } }}
             transition={spring}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-slate-900 p-5 shadow-[0_0_0_1px_rgba(148,163,184,0.15),0_24px_48px_-12px_rgba(0,0,0,0.8)]"
+            className="w-full max-w-sm rounded-2xl bg-elevated p-5 shadow-[0_0_0_1px_var(--line-2),0_24px_48px_-12px_var(--shadow)]"
           >
-            <h2 id="confirm-title" className="text-lg font-semibold text-white">
+            <h2 id="confirm-title" className="text-lg font-semibold text-fg">
               {options.title}
             </h2>
-            <p id="confirm-body" className="mt-2 text-sm text-slate-400">
+            <p id="confirm-body" className="mt-2 text-sm text-muted">
               {options.body}
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={onCancel}
-                className="rounded-lg bg-white/5 px-4 py-2 text-sm text-slate-200 hover:bg-white/10"
+                className="rounded-lg bg-surface-1 px-4 py-2 text-sm text-fg-2 hover:bg-surface-3"
               >
                 Cancel
               </button>
@@ -88,7 +88,7 @@ export function ConfirmDialog({
                 ref={confirmRef}
                 type="button"
                 onClick={onConfirm}
-                className={`rounded-lg px-4 py-2 text-sm font-medium text-white ${
+                className={`rounded-lg px-4 py-2 text-sm font-medium text-fg ${
                   options.danger
                     ? "bg-rose-600 hover:bg-rose-500"
                     : "bg-indigo-500 hover:bg-indigo-400"

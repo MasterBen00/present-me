@@ -1,6 +1,9 @@
 import { MotionConfig } from "motion/react";
 import { usePath } from "./lib/nav";
+import { AboutPage } from "./pages/AboutPage";
 import { CreatePage } from "./pages/CreatePage";
+import { PrivacyPage } from "./pages/PrivacyPage";
+import { TermsPage } from "./pages/TermsPage";
 import { PresenterPage } from "./pages/PresenterPage";
 import { ViewerPage } from "./pages/ViewerPage";
 
@@ -16,6 +19,10 @@ export default function App() {
 function Routes() {
   const path = usePath();
   const parts = path.split("/").filter(Boolean);
+
+  if (parts.length === 1 && parts[0] === "about") return <AboutPage />;
+  if (parts.length === 1 && parts[0] === "privacy") return <PrivacyPage />;
+  if (parts.length === 1 && parts[0] === "terms") return <TermsPage />;
 
   if (parts[0] === "p" && parts[1]) {
     const code = decodeURIComponent(parts[1]).toUpperCase();

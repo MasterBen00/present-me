@@ -5,6 +5,7 @@ import { api } from "../lib/api";
 import { EASE_OUT, enter, stagger, swap } from "../lib/motion";
 import { navigate } from "../lib/nav";
 import { setToken } from "../lib/storage";
+import { SiteFooter } from "../components/SiteFooter";
 import { Switch } from "../components/Switch";
 import { useDocumentTitle } from "../lib/title";
 
@@ -126,6 +127,10 @@ export function CreatePage() {
         <motion.p variants={enter} className="text-center text-xs text-slate-500">
           No accounts. Your presenter link is your key, so keep it private.
         </motion.p>
+
+        <motion.div variants={enter} className="mt-6">
+          <SiteFooter />
+        </motion.div>
       </motion.main>
     </div>
   );

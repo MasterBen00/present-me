@@ -15,6 +15,28 @@ interface PageMeta {
   noindex: boolean;
 }
 
+/** Public content pages: indexable, with their own title and description. */
+const INFO_PAGES: { path: string; title: string; description: string }[] = [
+  {
+    path: "/about",
+    title: `About · ${SITE}`,
+    description:
+      "Present Me lets you present slides live while your audience follows on their own screen. No accounts, no installs.",
+  },
+  {
+    path: "/privacy",
+    title: `Privacy Policy · ${SITE}`,
+    description:
+      "What Present Me stores, who can see it, and when it's deleted. No accounts, no tracking cookies, no analytics.",
+  },
+  {
+    path: "/terms",
+    title: `Terms of Service · ${SITE}`,
+    description:
+      "The terms for using Present Me: your content, acceptable use, retention and liability.",
+  },
+];
+
 export function robotsTxt(origin: string): Response {
   // /v/ stays crawlable so social preview bots can read its tags; it's noindex via header instead.
   const body = [
@@ -39,6 +61,7 @@ export function sitemapXml(origin: string): Response {
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>${origin}/</loc><changefreq>monthly</changefreq><priority>1.0</priority></url>
+${INFO_PAGES.map((p) => `  <url><loc>${origin}${p.path}</loc><changefreq>yearly</changefreq><priority>0.5</priority></url>`).join("\n")}
 </urlset>
 `;
   return new Response(body, {
@@ -77,6 +100,10 @@ async function pageMeta(env: Env, pathname: string): Promise<PageMeta> {
       noindex: true,
     };
   }
+
+  const info = INFO_PAGES.find((p) => p.path === `/${parts.join("/")}`);
+  if (info)
+    return { title: info.title, description: info.description, path: info.path, noindex: false };
 
   return { title: DEFAULT_TITLE, path: "/", noindex: false };
 }

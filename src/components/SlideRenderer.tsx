@@ -305,15 +305,20 @@ function YouTubeSlide({ item, media, role, offset = 0, onMedia }: SlideRendererP
   const playerRef = useRef<YTPlayer | null>(null);
   const [ready, setReady] = useState(false);
   const [blocked, setBlocked] = useState(false);
+  // Viewers start muted (browsers only allow muted autoplay) until they tap for sound.
+  const [muted, setMuted] = useState(role !== "presenter");
   const isPresenter = role === "presenter";
   const latest = useRef({ media, offset, onMedia });
   latest.current = { media, offset, onMedia };
 
   useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
     let dead = false;
+    // YT.Player replaces this element with its iframe.
     const el = document.createElement("div");
-    hostRef.current?.appendChild(el);
     el.className = "h-full w-full";
+    host.appendChild(el);
     void loadYT().then((YT) => {
       if (dead) return;
       playerRef.current = new YT.Player(el, {
@@ -345,6 +350,10 @@ function YouTubeSlide({ item, media, role, offset = 0, onMedia }: SlideRendererP
       dead = true;
       playerRef.current?.destroy();
       playerRef.current = null;
+      // Always empty the host. If the API hadn't loaded yet, the placeholder would otherwise stay
+      // and push the next player's iframe out of view (seen with React's dev double-mount).
+      host.replaceChildren();
+      setReady(false);
     };
   }, [item.youtubeId, isPresenter]);
 
@@ -382,9 +391,34 @@ function YouTubeSlide({ item, media, role, offset = 0, onMedia }: SlideRendererP
             p.seekTo(expectedTime(latest.current.media, latest.current.offset), true);
             p.playVideo();
             setBlocked(false);
+            setMuted(false);
           }}
         >
           Tap to enable sound / play
+        </button>
+      )}
+      {!isPresenter && !blocked && muted && ready && media?.playing && (
+        <button
+          onClick={() => {
+            playerRef.current?.unMute();
+            setMuted(false);
+          }}
+          className="absolute bottom-4 left-4 z-10 inline-flex items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-sm font-medium text-white shadow-[0_0_0_1px_rgba(255,255,255,0.15)] backdrop-blur hover:bg-black/85"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="size-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <path d="M11 5 6 9H2v6h4l5 4z" />
+            <path d="m23 9-6 6M17 9l6 6" />
+          </svg>
+          Tap for sound
         </button>
       )}
     </div>

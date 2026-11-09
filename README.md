@@ -1,26 +1,77 @@
 # Present Me
 
-Live presentations on Cloudflare with no accounts. Upload a deck and you get a private **presenter link** to control it. Viewers open a **view-only link** (a 6-character code) and follow your slides in real time.
+Live presentations with no accounts, running entirely on Cloudflare (Workers Free plan friendly).
 
-- Supports PDF, images, video, YouTube links and PPTX. PPTX slides are drawn in each viewer's browser with [pptx-glimpse](https://github.com/hirokisakabe/pptx-glimpse), so nothing is converted on the server and it runs on the **Workers Free plan**.
-- Sessions are kept for **30 days**. The presenter can choose to delete everything when the presentation ends.
-- Presenter link: `/p/{code}/{token}`, where `token = HMAC-SHA256(SERVER_SECRET, code)`. It is derived from the code, so nothing extra is stored, but viewers can't compute it.
+Upload a deck and you get a private **presenter link** to control it. Your audience opens a **viewer link** or types a 6-character code, then follows every slide, laser pointer and pen stroke on their own screen in real time.
+
+![Present Me social card](public/og.png)
+
+## Features
+
+- **Any content:** PDF, PowerPoint (`.pptx`), images, video and YouTube links, mixed in one deck.
+- **Live sync:** viewers follow slide changes, video play/pause/seek, the laser pointer and drawings. Late joiners land on the current slide with its drawings.
+- **Marker tools:** a pen and a highlighter in 5 colors, plus undo and clear. Drawing works with mouse, touch and stylus. Ink belongs to the current slide and clears when the slide changes.
+- **Presenter screen:**
+  - A 16:9 stage with a control dock and an "Up next" preview.
+  - A slide list, the audience code with a QR code, a viewer count and a timer.
+  - On a phone it works like a remote, with big Prev/Next buttons.
+- **Viewer screen:**
+  - A framed slide on desktop, and a black full-screen mode whose controls hide when idle.
+  - On a phone: a portrait layout with a progress card, and an edge-to-edge slide when held sideways.
+- **No accounts:** the presenter link is the key. Sessions are kept for **30 days**, or deleted the moment the presentation ends if the presenter chooses.
+- **Works on any domain:** SEO and social-preview tags are filled in per request. Viewer links preview with the presentation's title.
+- **Accessible motion:** purposeful, fast animations that respect `prefers-reduced-motion`. Slide changes are instant.
+
+### Keyboard shortcuts (presenter)
+
+| Key                    | Action                       |
+| ---------------------- | ---------------------------- |
+| `→` `↓` `Space` `PgDn` | Next slide                   |
+| `←` `↑` `PgUp`         | Previous slide               |
+| `Home` / `End`         | First / last slide           |
+| `P`                    | Laser pointer                |
+| `D` / `H`              | Pen / highlighter            |
+| `1`–`5`                | Ink color                    |
+| `Z` or `Cmd/Ctrl+Z`    | Undo stroke                  |
+| `C`                    | Clear drawings on this slide |
+| `Esc`                  | Put the tool down            |
+| `F`                    | Full screen (viewers too)    |
 
 ## Stack
 
-| Piece                                                                           | Cloudflare product                   |
-| ------------------------------------------------------------------------------- | ------------------------------------ |
-| React SPA (Vite + Tailwind)                                                     | Workers static assets                |
-| API (`worker/index.ts`, Hono)                                                   | Worker                               |
-| Per-session state, WebSocket sync, 30-day expiry alarm (`worker/session-do.ts`) | Durable Object (SQLite, hibernation) |
-| Uploaded files `sessions/{code}/…`                                              | R2                                   |
-| Brute-force protection on codes                                                 | Rate limiting binding                |
+| Piece                                                                                | Cloudflare product                   |
+| ------------------------------------------------------------------------------------ | ------------------------------------ |
+| React 19 SPA (Vite+, Tailwind v4, Motion)                                            | Workers static assets                |
+| API, uploads, SEO HTML rewriting (`worker/index.ts`, Hono)                           | Worker                               |
+| Per-session state, WebSocket sync, ink relay, 30-day expiry (`worker/session-do.ts`) | Durable Object (SQLite, hibernation) |
+| Uploaded files `sessions/{code}/…`                                                   | R2                                   |
+| Brute-force protection on codes                                                      | Rate limiting binding                |
+
+PDFs render with PDF.js and PPTX with [pptx-glimpse](https://github.com/hirokisakabe/pptx-glimpse), both in the browser. Nothing is converted on the server.
+
+### Project layout
+
+```
+shared/protocol.ts     Types shared by Worker and UI: deck, live state, ink, WebSocket messages, limits
+worker/
+  index.ts             REST API, uploads, file serving (Range), WebSocket upgrade, page routes
+  session-do.ts        Session Durable Object: manifest, live state, ink, broadcast, expiry alarm, purge
+  auth.ts              6-char codes and HMAC presenter tokens
+  r2.ts                Presigned uploads, Range streaming, prefix purge
+  seo.ts               robots.txt, sitemap.xml, per-request meta rewriting
+src/
+  pages/               CreatePage (home), PresenterPage, ViewerPage
+  components/          Editor (upload page), PresentView, SlideRenderer, InkLayer, ConfirmDialog, …
+  lib/                 API client, WebSocket hook, PDF/PPTX loaders, ink helpers, motion tokens
+brand/                 Source SVGs for icons and the social card
+scripts/               generate-icons.mjs (rasterizes brand/ into public/)
+```
 
 ## Local development
 
 ```bash
 pnpm install
-cp .dev.vars.example .dev.vars   # set SERVER_SECRET
+cp .dev.vars.example .dev.vars   # set SERVER_SECRET to a long random string
 pnpm dev                         # http://localhost:5173
 ```
 
@@ -39,7 +90,7 @@ vp check
 1. Create the bucket and set the secret:
    ```bash
    wrangler r2 bucket create present-me-decks
-   wrangler secret put SERVER_SECRET   # long random string; rotating it invalidates all presenter links
+   wrangler secret put SERVER_SECRET   # rotating it invalidates every presenter link
    ```
 2. **Large uploads (video):** a Worker request body is capped at 100 MB on most plans. To upload straight to R2 instead:
    - Create an R2 API token (Object Read & Write on the bucket).
@@ -52,32 +103,53 @@ vp check
    pnpm run deploy
    ```
 
-## SEO, icons and sharing
+No domain setting is needed; see below.
 
-- **Domain-agnostic meta:** `index.html` holds `__ORIGIN__` placeholders. Page requests run through the Worker ([worker/seo.ts](worker/seo.ts)), which fills in the serving domain for the canonical, Open Graph and Twitter URLs and the JSON-LD. The same build is correct on workers.dev or any custom domain, with no configuration.
+## How it works
+
+### Sessions and links
+
+- `POST /api/sessions` picks a free 6-character code (Crockford base32, no look-alike letters).
+- The presenter link is `/p/{code}/{token}`, where `token = HMAC-SHA256(SERVER_SECRET, code)`. It's derived from the code, so nothing extra is stored, but viewers can't compute it without the secret.
+- The presenter page moves the token into `localStorage` and removes it from the address bar.
+- A purged code is never reused, because the old presenter link would otherwise control the new session.
+- **End** either marks the session ended (it stays available until expiry) or, with delete-on-end, purges R2 and the Durable Object right away.
+
+### Live sync
+
+- Everyone connects to `/ws/{code}`. The presenter adds the token as a WebSocket subprotocol (`[present.v1, token]`), so it never appears in a URL. The Durable Object ignores control messages from viewer sockets.
+- The live state `{itemIndex, page, media, pointer}` is persisted, so late joiners and reconnects land on the current slide.
+- Video and YouTube positions are synced from `media.time` plus the time elapsed, with server clock offset correction.
+- **Ink:**
+  - Strokes use coordinates normalized to the 16:9 stage, so they line up on every screen.
+  - Points stream at about 30 messages a second while drawing.
+  - The Durable Object validates every stroke (allowed colors, coordinates clamped to the stage, at most 300 strokes per slide and 3,000 points per stroke).
+  - It relays strokes to viewers, stores them for late joiners, and clears them on slide change.
+
+### SEO, icons and sharing
+
+- **Domain-agnostic meta:** `index.html` holds `__ORIGIN__` placeholders. Page requests run through the Worker ([worker/seo.ts](worker/seo.ts)), which fills in the serving domain for the canonical, Open Graph and Twitter URLs and the JSON-LD. The same build is correct on workers.dev, a custom domain or localhost.
 - **Per-page tags:**
-  - Viewer links (`/v/CODE`) get the presentation's title in their title and social preview, and are sent with `X-Robots-Tag: noindex`.
+  - Viewer links (`/v/CODE`) preview with the presentation's title and send `X-Robots-Tag: noindex`.
   - Presenter links (`/p/…`) are `noindex` and never reveal session details.
   - `robots.txt` and `sitemap.xml` are generated per domain.
 - **Static files skip the Worker:** bundles, icons and images are listed as exclusions in `run_worker_first` in `wrangler.jsonc`.
-- **Icons and the social card:** the sources live in `brand/` (`mark.svg`, `maskable.svg`, `og.svg`). After editing them, regenerate the PNGs in `public/`:
+- **Icons and the social card:** the sources live in `brand/`. After editing them, regenerate the PNGs in `public/`:
   ```bash
   node scripts/generate-icons.mjs
   ```
   It uses macOS's Arial by default; pass other `.ttf` paths as arguments on other systems.
 
-## PPTX notes
+### PPTX notes
 
 - Only `.pptx` is supported. Old binary `.ppt` files must be re-saved as `.pptx` or exported as PDF.
 - The presenter's browser counts the slides when uploading. Each viewer renders the current slide to SVG (shown through `<img>`, so nothing in the deck can run scripts) and pre-renders the next one.
 - Rendering is approximate. Animations and transitions aren't supported, and fonts the viewer doesn't have are substituted. For exact layout, upload a PDF export instead.
 - pptx-glimpse (~790 KB) is loaded only when a deck contains a PPTX.
 
-## How it works
+## Limitations
 
-- `POST /api/sessions` picks a free code. A purged code is never reused, because the old presenter link would otherwise control the new session.
-- The presenter's browser connects to `/ws/{code}` with subprotocols `[present.v1, token]`, so the token never appears in a URL. Viewers connect with `[present.v1]`. The Durable Object ignores navigation messages from non-presenter sockets.
-- The live state is `{itemIndex, page, media, pointer}`:
-  - It is persisted, so late joiners and reconnects land on the current slide.
-  - Video and YouTube positions are synced from `media.time` plus the time elapsed, with server clock offset correction.
-- **End** either marks the session ended (it stays available until expiry) or, with delete-on-end, purges R2 and the Durable Object right away.
+- **Drawings:** the eraser clears the whole slide (there's no partial erase), and drawings aren't kept when you leave a slide and come back.
+- **Video slides:** while the pen or highlighter is active it captures clicks, so put the tool down (`Esc`) to use the player.
+- **Upload size:** without R2 API keys, uploads go through the Worker and are limited to about 100 MB.
+- **Rate limiting:** the binding's availability on the Workers Free plan isn't officially documented. If a deploy rejects it, remove the `ratelimits` block from `wrangler.jsonc`; the code treats the limiters as optional.

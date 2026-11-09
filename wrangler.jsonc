@@ -1,0 +1,51 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "present-me",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+
+  // React SPA served as static assets; API + WebSocket routes run the Worker first.
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/ws/*"],
+  },
+
+  "vars": {
+    // 30 days. Lower it in .dev.vars to test expiry.
+    "SESSION_TTL_SECONDS": "2592000",
+    // Fill these to upload directly to R2 with presigned URLs (needed for large videos in production).
+    // Leave empty to upload through the Worker instead (local dev, or small files).
+    "R2_ACCOUNT_ID": "",
+    "R2_BUCKET_NAME": "present-me-decks",
+  },
+  // Secrets (wrangler secret put): SERVER_SECRET (required), R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY.
+
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "present-me-decks" }],
+
+  "durable_objects": {
+    "bindings": [
+      { "name": "SESSION", "class_name": "Session" },
+      { "name": "PPTX_CONVERTER", "class_name": "PptxConverter" },
+    ],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Session", "PptxConverter"] }],
+
+  "containers": [
+    {
+      "class_name": "PptxConverter",
+      "image": "./container/Dockerfile",
+      "instance_type": "standard",
+      "max_instances": 3,
+    },
+  ],
+
+  "ratelimits": [
+    { "name": "CREATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "LOOKUP_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } },
+  ],
+
+  // Containers need Docker locally. Off by default in dev: PPTX uploads will show a conversion error.
+  "dev": { "enable_containers": false },
+}

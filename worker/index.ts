@@ -1,0 +1,349 @@
+import { Hono, type Context } from "hono";
+import {
+  LIMITS,
+  WS_PROTOCOL,
+  type AddItemRequest,
+  type AddItemResponse,
+  type CompleteItemRequest,
+  type CreateSessionRequest,
+  type CreateSessionResponse,
+  type DeckItem,
+  type ItemType,
+  type SessionMeta,
+  type UpdateItemRequest,
+  type UpdateSessionRequest,
+} from "../shared/protocol";
+import { adminToken, generateCode, normalizeCode, verifyAdmin } from "./auth";
+import { convertPptx } from "./converter";
+import { parseYouTubeId } from "./youtube";
+import { ttlMs, type Env } from "./env";
+import { canPresign, itemKey, pdfKey, presignPut, serveObject } from "./r2";
+
+export { Session } from "./session-do";
+export { PptxConverter } from "./converter";
+
+type Vars = { code: string };
+type C = Context<{ Bindings: Env; Variables: Vars }>;
+
+const app = new Hono<{ Bindings: Env; Variables: Vars }>();
+
+const ITEM_TYPES: ItemType[] = ["pdf", "image", "video", "youtube", "pptx"];
+
+const err = (
+  c: C,
+  status: 400 | 403 | 404 | 409 | 410 | 413 | 415 | 429 | 500 | 503,
+  error: string,
+) => c.json({ error }, status);
+
+const clientIp = (c: C) => c.req.header("CF-Connecting-IP") ?? "local";
+
+async function limited(limiter: RateLimit | undefined, key: string): Promise<boolean> {
+  if (!limiter) return false;
+  const { success } = await limiter.limit({ key });
+  return !success;
+}
+
+const stubFor = (env: Env, code: string) => env.SESSION.get(env.SESSION.idFromName(code));
+
+const newId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+
+// ---------- middleware ----------
+
+app.use("/api/sessions/:code/*", async (c, next) => {
+  const code = normalizeCode(c.req.param("code") ?? "");
+  if (!code) return err(c, 404, "Session not found");
+  c.set("code", code);
+  await next();
+});
+app.use("/api/sessions/:code", async (c, next) => {
+  const code = normalizeCode(c.req.param("code") ?? "");
+  if (!code) return err(c, 404, "Session not found");
+  c.set("code", code);
+  await next();
+});
+
+async function requireAdmin(c: C): Promise<Response | null> {
+  const ok = await verifyAdmin(c.env.SERVER_SECRET, c.get("code"), c.req.header("X-Admin-Token"));
+  return ok ? null : err(c, 403, "Invalid presenter link");
+}
+
+/** Loads the session, or returns the error response. */
+async function loadMeta(c: C): Promise<SessionMeta | Response> {
+  const result = await stubFor(c.env, c.get("code")).getMeta();
+  if (result.status === "missing") return err(c, 404, "Session not found");
+  if (result.status === "gone") return err(c, 410, "This presentation has ended and was deleted");
+  return result.meta;
+}
+
+// ---------- sessions ----------
+
+app.post("/api/sessions", async (c) => {
+  if (!c.env.SERVER_SECRET) return err(c, 500, "Server is missing SERVER_SECRET");
+  if (await limited(c.env.CREATE_LIMITER, clientIp(c)))
+    return err(c, 429, "Too many sessions created, try again soon");
+  const body = await c.req.json<CreateSessionRequest>().catch(() => null);
+  const title =
+    String(body?.title ?? "")
+      .trim()
+      .slice(0, 120) || "Untitled presentation";
+  const now = Date.now();
+
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const code = generateCode();
+    const meta: SessionMeta = {
+      code,
+      title,
+      createdAt: now,
+      expiresAt: now + ttlMs(c.env),
+      deleteOnEnd: Boolean(body?.deleteOnEnd),
+      ended: false,
+      items: [],
+    };
+    if (await stubFor(c.env, code).init(meta)) {
+      const token = await adminToken(c.env.SERVER_SECRET, code);
+      const res: CreateSessionResponse = {
+        code,
+        token,
+        viewerPath: `/v/${code}`,
+        presenterPath: `/p/${code}/${token}`,
+      };
+      return c.json(res, 201);
+    }
+  }
+  return err(c, 503, "Could not allocate a session code, please retry");
+});
+
+app.get("/api/sessions/:code", async (c) => {
+  if (await limited(c.env.LOOKUP_LIMITER, clientIp(c))) return err(c, 429, "Too many requests");
+  const meta = await loadMeta(c);
+  return meta instanceof Response ? meta : c.json(meta);
+});
+
+app.get("/api/sessions/:code/admin", async (c) => {
+  const denied = await requireAdmin(c);
+  if (denied) return denied;
+  const meta = await loadMeta(c);
+  return meta instanceof Response ? meta : c.json(meta);
+});
+
+app.patch("/api/sessions/:code", async (c) => {
+  const denied = await requireAdmin(c);
+  if (denied) return denied;
+  const meta = await loadMeta(c);
+  if (meta instanceof Response) return meta;
+  const body = (await c.req.json<UpdateSessionRequest>().catch(() => null)) ?? {};
+  const result = await stubFor(c.env, c.get("code")).updateSession(body);
+  return "error" in result ? err(c, 400, result.error) : c.json(result);
+});
+
+app.post("/api/sessions/:code/end", async (c) => {
+  const denied = await requireAdmin(c);
+  if (denied) return denied;
+  const meta = await loadMeta(c);
+  if (meta instanceof Response) return meta;
+  return c.json(await stubFor(c.env, c.get("code")).end());
+});
+
+app.post("/api/sessions/:code/reopen", async (c) => {
+  const denied = await requireAdmin(c);
+  if (denied) return denied;
+  const meta = await loadMeta(c);
+  if (meta instanceof Response) return meta;
+  return c.json(await stubFor(c.env, c.get("code")).reopen());
+});
+
+app.delete("/api/sessions/:code", async (c) => {
+  const denied = await requireAdmin(c);
+  if (denied) return denied;
+  const meta = await loadMeta(c);
+  if (meta instanceof Response) return meta;
+  await stubFor(c.env, c.get("code")).destroy();
+  return c.json({ deleted: true });
+});
+
+// ---------- items ----------
+
+app.post("/api/sessions/:code/items", async (c) => {
+  const denied = await requireAdmin(c);
+  if (denied) return denied;
+  const meta = await loadMeta(c);
+  if (meta instanceof Response) return meta;
+  if (meta.ended) return err(c, 409, "Presentation has ended");
+
+  const body = await c.req.json<AddItemRequest>().catch(() => null);
+  if (!body || !ITEM_TYPES.includes(body.type)) return err(c, 400, "Unknown item type");
+  const name =
+    String(body.name ?? "")
+      .trim()
+      .slice(0, 200) || body.type;
+  const code = c.get("code");
+  const stub = stubFor(c.env, code);
+
+  if (body.type === "youtube") {
+    const youtubeId = parseYouTubeId(String(body.url ?? ""));
+    if (!youtubeId) return err(c, 400, "Not a valid YouTube link");
+    const item: DeckItem = {
+      id: newId(),
+      type: "youtube",
+      name,
+      status: "ready",
+      pages: 1,
+      youtubeId,
+    };
+    const added = await stub.addItem(item);
+    if (!added.ok) return err(c, 409, added.error);
+    return c.json({ item } satisfies AddItemResponse, 201);
+  }
+
+  const limit = LIMITS[body.type];
+  const contentType = String(body.contentType ?? "");
+  const size = Number(body.size);
+  if (!limit.mime.test(contentType))
+    return err(c, 415, `Unsupported file type for ${body.type}: ${contentType || "unknown"}`);
+  if (!Number.isFinite(size) || size <= 0) return err(c, 400, "File size is required");
+  if (size > limit.maxBytes)
+    return err(c, 413, `File too large (max ${Math.round(limit.maxBytes / 1048576)} MB)`);
+
+  const item: DeckItem = {
+    id: newId(),
+    type: body.type,
+    name,
+    status: "uploading",
+    pages: 0,
+    size,
+    contentType,
+  };
+  const added = await stub.addItem(item);
+  if (!added.ok) return err(c, 409, added.error);
+
+  const key = itemKey(code, item.id);
+  const url = canPresign(c.env)
+    ? await presignPut(c.env, key, contentType)
+    : new URL(`/api/sessions/${code}/items/${item.id}/upload`, c.req.url).toString();
+  const headers: Record<string, string> = { "Content-Type": contentType };
+  if (!canPresign(c.env)) headers["X-Admin-Token"] = c.req.header("X-Admin-Token")!;
+  return c.json({ item, upload: { url, method: "PUT", headers } } satisfies AddItemResponse, 201);
+});
+
+/** Upload through the Worker (used when R2 presigning isn't configured). Limited by the Worker body-size limit. */
+app.put("/api/sessions/:code/items/:id/upload", async (c) => {
+  const denied = await requireAdmin(c);
+  if (denied) return denied;
+  const code = c.get("code");
+  const item = await stubFor(c.env, code).getItem(c.req.param("id"));
+  if (!item || item.type === "youtube") return err(c, 404, "Item not found");
+  if (item.status !== "uploading") return err(c, 409, "Item already uploaded");
+  const length = Number(c.req.header("Content-Length"));
+  if (!c.req.raw.body || !Number.isFinite(length) || length <= 0)
+    return err(c, 400, "Empty upload");
+  if (length > LIMITS[item.type].maxBytes) return err(c, 413, "File too large");
+  await c.env.BUCKET.put(itemKey(code, item.id), c.req.raw.body, {
+    httpMetadata: { contentType: item.contentType },
+  });
+  return c.json({ ok: true });
+});
+
+app.post("/api/sessions/:code/items/:id/complete", async (c) => {
+  const denied = await requireAdmin(c);
+  if (denied) return denied;
+  const code = c.get("code");
+  const stub = stubFor(c.env, code);
+  const item = await stub.getItem(c.req.param("id"));
+  if (!item || item.type === "youtube") return err(c, 404, "Item not found");
+  if (item.status !== "uploading") return c.json(item);
+
+  const head = await c.env.BUCKET.head(itemKey(code, item.id));
+  if (!head) return err(c, 400, "Upload not found, please upload the file first");
+  const limit = LIMITS[item.type];
+  if (head.size > limit.maxBytes) {
+    await c.env.BUCKET.delete(itemKey(code, item.id));
+    return c.json(await stub.updateItem(item.id, { status: "error", error: "File too large" }));
+  }
+
+  const body = (await c.req.json<CompleteItemRequest>().catch(() => null)) ?? {};
+  const pages =
+    item.type === "pdf"
+      ? Math.max(0, Math.trunc(Number(body.pages) || 0))
+      : item.type === "pptx"
+        ? 0
+        : 1;
+
+  if (item.type === "pptx") {
+    const updated = await stub.updateItem(item.id, { status: "converting", size: head.size });
+    c.executionCtx.waitUntil(
+      convertPptx(c.env, code, item.id).then((error) =>
+        stub.updateItem(
+          item.id,
+          error ? { status: "error", error } : { status: "ready", hasPdf: true },
+        ),
+      ),
+    );
+    return c.json(updated);
+  }
+  return c.json(await stub.updateItem(item.id, { status: "ready", pages, size: head.size }));
+});
+
+app.patch("/api/sessions/:code/items/:id", async (c) => {
+  const denied = await requireAdmin(c);
+  if (denied) return denied;
+  const body = (await c.req.json<UpdateItemRequest>().catch(() => null)) ?? {};
+  const patch: Partial<DeckItem> = {};
+  if (typeof body.name === "string") patch.name = body.name.trim().slice(0, 200);
+  if (body.pages !== undefined) {
+    const pages = Math.trunc(Number(body.pages));
+    if (!Number.isFinite(pages) || pages < 0 || pages > 2000)
+      return err(c, 400, "Invalid page count");
+    patch.pages = pages;
+  }
+  const stub = stubFor(c.env, c.get("code"));
+  const existing = await stub.getItem(c.req.param("id"));
+  if (!existing) return err(c, 404, "Item not found");
+  if (patch.pages !== undefined && existing.type !== "pdf" && existing.type !== "pptx")
+    delete patch.pages;
+  return c.json(await stub.updateItem(existing.id, patch));
+});
+
+app.delete("/api/sessions/:code/items/:id", async (c) => {
+  const denied = await requireAdmin(c);
+  if (denied) return denied;
+  const meta = await stubFor(c.env, c.get("code")).removeItem(c.req.param("id"));
+  return meta ? c.json(meta) : err(c, 404, "Item not found");
+});
+
+// ---------- files ----------
+
+app.get("/api/sessions/:code/files/:id", async (c) => {
+  const meta = await loadMeta(c);
+  if (meta instanceof Response) return meta;
+  const item = meta.items.find((i) => i.id === c.req.param("id"));
+  if (!item || item.type === "youtube") return err(c, 404, "File not found");
+  const code = c.get("code");
+  const key =
+    item.type === "pptx" && c.req.query("format") === "pdf"
+      ? pdfKey(code, item.id)
+      : itemKey(code, item.id);
+  return serveObject(c.env.BUCKET, key, c.req.raw);
+});
+
+// ---------- websocket ----------
+
+app.get("/ws/:code", async (c) => {
+  if (c.req.header("Upgrade")?.toLowerCase() !== "websocket")
+    return c.text("Expected WebSocket", 426);
+  const code = normalizeCode(c.req.param("code"));
+  if (!code) return c.text("Session not found", 404);
+  if (await limited(c.env.LOOKUP_LIMITER, clientIp(c))) return c.text("Too many requests", 429);
+
+  const protocols = (c.req.header("Sec-WebSocket-Protocol") ?? "").split(",").map((p) => p.trim());
+  if (!protocols.includes(WS_PROTOCOL)) return c.text("Unsupported protocol", 400);
+  const token = protocols.find((p) => p && p !== WS_PROTOCOL);
+  const isPresenter = await verifyAdmin(c.env.SERVER_SECRET, code, token);
+
+  const headers = new Headers(c.req.raw.headers);
+  headers.set("X-Role", isPresenter ? "presenter" : "viewer");
+  return stubFor(c.env, code).fetch(new Request(c.req.url, { headers }));
+});
+
+app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));
+
+export default app;

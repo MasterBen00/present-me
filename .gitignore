@@ -30,3 +30,9 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Cloudflare
+.wrangler
+.dev.vars*
+!.dev.vars.example
+worker-configuration.d.ts

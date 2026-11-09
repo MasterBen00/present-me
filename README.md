@@ -1,35 +1,64 @@
-# React + TypeScript + Vite
+# Present Me
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Live presentations on Cloudflare with no accounts. Upload a deck and you get a private **presenter link** to control it. Viewers open a **view-only link** (a 6-character code) and follow your slides in real time.
 
-Currently, two official plugins are available:
+- Supports PDF, images, video, YouTube links and PPTX (converted to PDF by LibreOffice in a Cloudflare Container).
+- Sessions are kept for **30 days**. The presenter can choose to delete everything when the presentation ends.
+- Presenter link: `/p/{code}/{token}`, where `token = HMAC-SHA256(SERVER_SECRET, code)`. It is derived from the code, so nothing extra is stored, but viewers can't compute it.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Stack
 
-## React Compiler
+| Piece                                                                           | Cloudflare product                   |
+| ------------------------------------------------------------------------------- | ------------------------------------ |
+| React SPA (Vite + Tailwind)                                                     | Workers static assets                |
+| API (`worker/index.ts`, Hono)                                                   | Worker                               |
+| Per-session state, WebSocket sync, 30-day expiry alarm (`worker/session-do.ts`) | Durable Object (SQLite, hibernation) |
+| Uploaded files `sessions/{code}/…`                                              | R2                                   |
+| PPTX → PDF (`container/`)                                                       | Containers                           |
+| Brute-force protection on codes                                                 | Rate limiting binding                |
 
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
+## Local development
 
-Note: This will impact Vite dev & build performances.
-You can also try [the experimental native React Compiler support in plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md#rust-react-compiler) by using `compiler: true` in the plugin options instead of using the Babel plugin.
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+pnpm install
+cp .dev.vars.example .dev.vars   # set SERVER_SECRET
+pnpm dev                         # http://localhost:5173
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+- Uploads go through the Worker locally, so no R2 keys are needed.
+- PPTX conversion needs Docker. Set `"dev": { "enable_containers": true }` in `wrangler.jsonc` to try it.
+- To test expiry, set `SESSION_TTL_SECONDS=10` in `.dev.vars` and restart.
+
+Tests and checks:
+
+```bash
+vp test
+vp check
+```
+
+## Deploy
+
+1. Create the bucket and set the secret:
+   ```bash
+   wrangler r2 bucket create present-me-decks
+   wrangler secret put SERVER_SECRET   # long random string; rotating it invalidates all presenter links
+   ```
+2. **Large uploads (video):** a Worker request body is capped at 100 MB on most plans. To upload straight to R2 instead:
+   - Create an R2 API token (Object Read & Write on the bucket).
+   - Set `R2_ACCOUNT_ID` in `wrangler.jsonc`.
+   - Run `wrangler secret put R2_ACCESS_KEY_ID` and `wrangler secret put R2_SECRET_ACCESS_KEY`.
+   - Add a CORS rule on the bucket allowing `PUT` from your domain with the `Content-Type` header.
+3. Add an R2 lifecycle rule as a backstop: delete objects with prefix `sessions/` after 31 days. Sessions purge themselves at 30 days via a Durable Object alarm.
+4. Deploy (this needs Docker to build the PPTX container image):
+   ```bash
+   pnpm run deploy
+   ```
+
+## How it works
+
+- `POST /api/sessions` picks a free code. A purged code is never reused, because the old presenter link would otherwise control the new session.
+- The presenter's browser connects to `/ws/{code}` with subprotocols `[present.v1, token]`, so the token never appears in a URL. Viewers connect with `[present.v1]`. The Durable Object ignores navigation messages from non-presenter sockets.
+- The live state is `{itemIndex, page, media, pointer}`:
+  - It is persisted, so late joiners and reconnects land on the current slide.
+  - Video and YouTube positions are synced from `media.time` plus the time elapsed, with server clock offset correction.
+- **End** either marks the session ended (it stays available until expiry) or, with delete-on-end, purges R2 and the Durable Object right away.

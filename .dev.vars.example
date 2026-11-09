@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local development.
+SERVER_SECRET=change-me-to-a-long-random-string
+# Shorten to test expiry, e.g. 60
+SESSION_TTL_SECONDS=2592000

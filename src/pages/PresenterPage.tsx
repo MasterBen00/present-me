@@ -118,18 +118,11 @@ function Live({ code, token, initial }: { code: string; token: string; initial: 
     }
   };
 
-  if (s.ended) {
-    return (
-      <Screen
-        title="Presentation ended"
-        text={
-          s.ended.deleted ? "All content has been removed." : "Content is kept until it expires."
-        }
-      />
-    );
+  if (s.ended?.deleted) {
+    return <Screen title="Presentation ended" text="All content has been removed." />;
   }
 
-  if (presenting && s.state) {
+  if (presenting && s.state && !local.ended) {
     return (
       <PresentView
         code={code}
@@ -144,7 +137,11 @@ function Live({ code, token, initial }: { code: string; token: string; initial: 
         onEdit={() => setPresenting(false)}
         onPdfPages={reportPages}
         onEnd={() => {
-          api.end(code, token).catch((e) => alert(e instanceof Error ? e.message : "Failed"));
+          // Ending drops the owner back to the editor: the deck stays theirs until it expires.
+          api.end(code, token).then(
+            () => setPresenting(false),
+            (e) => alert(e instanceof Error ? e.message : "Failed"),
+          );
         }}
         onDelete={() => {
           api.remove(code, token).then(
@@ -166,7 +163,17 @@ function Live({ code, token, initial }: { code: string; token: string; initial: 
       token={token}
       meta={local}
       setMeta={setLocal}
-      onPresent={() => setPresenting(true)}
+      onPresent={() => {
+        if (!local.ended) return setPresenting(true);
+        // Presenting an ended deck reopens it for viewers.
+        api.reopen(code, token).then(
+          (m) => {
+            setLocal(m);
+            setPresenting(true);
+          },
+          (e) => alert(e instanceof Error ? e.message : "Failed"),
+        );
+      }}
     />
   );
 }

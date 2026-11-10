@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { orientationOf, type Orientation } from "../../shared/protocol";
 import { Backdrop, glass, stageShadow } from "../components/Backdrop";
 import { Maximize, Minimize } from "../components/icons";
 import { InkLayer } from "../components/InkLayer";
@@ -90,7 +91,12 @@ function Viewer({ code }: { code: string }) {
     if (s.ended?.deleted) forgetRecent(code);
   }, [s.ended, code]);
   const rootRef = useRef<HTMLDivElement>(null);
-  const [fs, setFs] = useState(false);
+  const [nativeFs, setNativeFs] = useState(false);
+  // Where the browser has no full-screen API (iPhone Safari), the page itself goes slide-only.
+  const [pageFs, setPageFs] = useState(false);
+  const fs = nativeFs || pageFs;
+  // This viewer's own layout choice; null follows the presenter's setting.
+  const [layout, setLayout] = useState<Orientation | null>(null);
   const [awake, setAwake] = useState(true);
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -106,14 +112,21 @@ function Viewer({ code }: { code: string }) {
   }, []);
 
   const toggleFs = useCallback(() => {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void rootRef.current?.requestFullscreen();
-  }, []);
+    if (document.fullscreenElement) return void document.exitFullscreen();
+    if (pageFs) return setPageFs(false);
+    wake();
+    const el = rootRef.current;
+    if (el?.requestFullscreen && document.fullscreenEnabled)
+      el.requestFullscreen().catch(() => setPageFs(true));
+    else setPageFs(true);
+  }, [pageFs, wake]);
 
   useEffect(() => {
-    const on = () => setFs(!!document.fullscreenElement);
+    const on = () => setNativeFs(!!document.fullscreenElement);
     const onKey = (e: KeyboardEvent) => {
       if ((e.key === "f" || e.key === "F") && !e.metaKey && !e.ctrlKey) toggleFs();
+      // The browser handles Escape itself in real full screen.
+      if (e.key === "Escape") setPageFs(false);
     };
     document.addEventListener("fullscreenchange", on);
     window.addEventListener("keydown", onKey);
@@ -144,7 +157,19 @@ function Viewer({ code }: { code: string }) {
   const ptr = s.state.pointer;
   const cur = slides.length ? slideIndex(slides, s.state.itemIndex, s.state.page) : -1;
   const progress = slides.length ? (cur + 1) / slides.length : 0;
-  const hideChrome = fs && !awake && s.connected && !!item;
+  const hideChrome = fs && !awake;
+  // Ink and the laser are placed on the presenter's stage shape. When this viewer picks the other
+  // shape, they're drawn in a centered box of the presenter's shape so they stay on the slide.
+  const sourcePortrait = orientationOf(s.meta) === "portrait";
+  const portrait = (layout ?? orientationOf(s.meta)) === "portrait";
+  const switchLayout = () => setLayout(portrait ? "landscape" : "portrait");
+  const switchLabel = portrait ? "Switch to landscape" : "Switch to portrait";
+  const shapeIcon = (
+    <span
+      aria-hidden
+      className={`rounded-[3px] border-2 border-current ${portrait ? "h-3 w-5" : "h-5 w-3"}`}
+    />
+  );
 
   const live = (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium">
@@ -156,11 +181,15 @@ function Viewer({ code }: { code: string }) {
   const stage = (
     <div
       data-theme="dark"
-      className={`relative aspect-video overflow-hidden bg-black ${
-        fs
-          ? "w-[min(100cqw,calc(100cqh*16/9))]"
-          : `w-full rounded-2xl sm:w-[min(100cqw,calc(100cqh*16/9))] phone-landscape:w-[min(100cqw,calc(100cqh*16/9))] phone-landscape:rounded-none ${stageShadow}`
-      }`}
+      className={`relative overflow-hidden bg-black ${
+        portrait
+          ? "aspect-[9/16] w-[min(100cqw,calc(100cqh*9/16))]"
+          : `aspect-video ${
+              fs
+                ? "w-[min(100cqw,calc(100cqh*16/9))]"
+                : "w-full sm:w-[min(100cqw,calc(100cqh*16/9))] phone-landscape:w-[min(100cqw,calc(100cqh*16/9))]"
+            }`
+      } ${fs ? "" : `rounded-2xl phone-landscape:rounded-none ${stageShadow}`}`}
     >
       {item ? (
         <SlideRenderer
@@ -178,26 +207,36 @@ function Viewer({ code }: { code: string }) {
           <p className="text-sm text-muted">Slides will appear here as soon as they start.</p>
         </div>
       )}
-      <InkLayer strokes={s.ink} />
-      {/* Laser pointer: transform-positioned, a short linear glide smooths ~30 updates/s. */}
-      <div className="pointer-events-none absolute inset-0 [container-type:size]">
-        <AnimatePresence>
-          {ptr && item && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.12, ease: EASE_OUT }}
-            >
-              <div
-                className="absolute top-0 left-0 size-4 rounded-full bg-red-500 shadow-[0_0_12px_4px_rgba(239,68,68,.6)] transition-transform duration-[70ms] ease-linear"
-                style={{
-                  transform: `translate(calc(${ptr.x} * 100cqw - 50%), calc(${ptr.y} * 100cqh - 50%))`,
-                }}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
+      <div
+        className={`pointer-events-none absolute ${
+          sourcePortrait === portrait
+            ? "inset-0"
+            : sourcePortrait
+              ? "inset-y-0 left-1/2 aspect-[9/16] -translate-x-1/2"
+              : "inset-x-0 top-1/2 aspect-video -translate-y-1/2"
+        }`}
+      >
+        <InkLayer strokes={s.ink} portrait={sourcePortrait} />
+        {/* Laser pointer: transform-positioned, a short linear glide smooths ~30 updates/s. */}
+        <div className="pointer-events-none absolute inset-0 [container-type:size]">
+          <AnimatePresence>
+            {ptr && item && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.12, ease: EASE_OUT }}
+              >
+                <div
+                  className="absolute top-0 left-0 size-4 rounded-full bg-red-500 shadow-[0_0_12px_4px_rgba(239,68,68,.6)] transition-transform duration-[70ms] ease-linear"
+                  style={{
+                    transform: `translate(calc(${ptr.x} * 100cqw - 50%), calc(${ptr.y} * 100cqh - 50%))`,
+                  }}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
     </div>
   );
@@ -219,56 +258,67 @@ function Viewer({ code }: { code: string }) {
         </div>
       )}
 
-      {/* Header: in the page flow normally; floats and auto-hides in full screen. */}
-      <header
-        className={`z-10 flex items-center gap-3 px-4 py-3 sm:px-6 ${
-          fs
-            ? `absolute inset-x-0 top-0 bg-gradient-to-b from-black/80 to-transparent pb-10 transition-[opacity,translate] duration-200 ease-[var(--ease-out-strong)] ${
-                hideChrome ? "pointer-events-none -translate-y-1 opacity-0" : "opacity-100"
-              }`
-            : "relative phone-landscape:hidden"
-        }`}
-      >
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold text-fg">{s.meta.title}</p>
-          <p className="text-xs text-muted">
-            Code <span className="font-mono tracking-wider text-fg-2">{code}</span>
-          </p>
-        </div>
-        {!fs && <ThemeToggle />}
-        {live}
+      {/* Full screen shows only the slide. The one control left is the way out, and it appears
+          only while the pointer moves or the screen is tapped. */}
+      {fs && (
         <button
           onClick={toggleFs}
-          title="Full screen (F)"
-          aria-label={fs ? "Exit full screen" : "Full screen"}
-          className="hidden size-10 items-center justify-center rounded-xl bg-surface-2 text-fg hover:bg-surface-4 sm:inline-flex"
+          title="Exit full screen (F)"
+          aria-label="Exit full screen"
+          className={`absolute top-3 right-3 z-10 inline-flex size-10 items-center justify-center rounded-xl bg-black/60 text-white backdrop-blur transition-opacity duration-200 hover:bg-black/80 ${
+            hideChrome ? "pointer-events-none opacity-0" : "opacity-100"
+          }`}
         >
-          {fs ? <Minimize /> : <Maximize />}
+          <Minimize />
         </button>
-      </header>
+      )}
+
+      {!fs && (
+        <header className="relative z-10 flex items-center gap-3 px-4 py-3 sm:px-6 phone-landscape:hidden">
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-semibold text-fg">{s.meta.title}</p>
+            <p className="text-xs text-muted">
+              Code <span className="font-mono tracking-wider text-fg-2">{code}</span>
+            </p>
+          </div>
+          <ThemeToggle />
+          <button
+            onClick={switchLayout}
+            title={switchLabel}
+            aria-label={switchLabel}
+            className="hidden size-10 items-center justify-center rounded-xl bg-surface-2 text-fg hover:bg-surface-4 sm:inline-flex"
+          >
+            {shapeIcon}
+          </button>
+          {live}
+          <button
+            onClick={toggleFs}
+            title="Full screen (F)"
+            aria-label="Full screen"
+            className="hidden size-10 items-center justify-center rounded-xl bg-surface-2 text-fg hover:bg-surface-4 sm:inline-flex"
+          >
+            <Maximize />
+          </button>
+        </header>
+      )}
 
       {/* Stage area. */}
       <main
         className={`relative flex items-center justify-center ${
           fs
             ? "min-h-0 flex-1 [container-type:size]"
-            : "px-4 sm:min-h-0 sm:flex-1 sm:px-6 sm:pb-2 sm:[container-type:size] phone-landscape:min-h-0 phone-landscape:flex-1 phone-landscape:p-0 phone-landscape:[container-type:size]"
+            : portrait
+              ? // A portrait stage is height-bound, so it's fitted to the free space on every screen.
+                "min-h-0 flex-1 px-4 [container-type:size] sm:px-6 sm:pb-2 phone-landscape:p-0"
+              : "px-4 sm:min-h-0 sm:flex-1 sm:px-6 sm:pb-2 sm:[container-type:size] phone-landscape:min-h-0 phone-landscape:flex-1 phone-landscape:p-0 phone-landscape:[container-type:size]"
         }`}
       >
         {stage}
       </main>
 
-      {/* Footer progress (desktop/tablet), or floating in full screen. */}
-      {slides.length > 0 && (
-        <footer
-          className={`z-10 hidden items-center gap-4 px-6 py-4 sm:flex ${
-            fs
-              ? `absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent pt-10 transition-opacity duration-200 ${
-                  hideChrome ? "pointer-events-none opacity-0" : "opacity-100"
-                }`
-              : "relative phone-landscape:!hidden"
-          }`}
-        >
+      {/* Footer progress (desktop/tablet). */}
+      {!fs && slides.length > 0 && (
+        <footer className="relative z-10 hidden items-center gap-4 px-6 py-4 sm:flex phone-landscape:!hidden">
           <span className="text-sm text-fg-2 tabular-nums">
             Slide <span className="font-semibold text-fg">{cur + 1}</span> of {slides.length}
           </span>
@@ -312,9 +362,17 @@ function Viewer({ code }: { code: string }) {
           >
             <Maximize /> Watch full screen
           </button>
-          <p className="text-center text-xs text-subtle">
-            Tip: turn your phone sideways for a bigger slide.
-          </p>
+          <button
+            onClick={switchLayout}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-surface-2 font-medium text-fg hover:bg-surface-4"
+          >
+            {shapeIcon} {switchLabel}
+          </button>
+          {!portrait && (
+            <p className="text-center text-xs text-subtle">
+              Tip: turn your phone sideways for a bigger slide.
+            </p>
+          )}
         </section>
       )}
 

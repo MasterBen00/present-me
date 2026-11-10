@@ -59,6 +59,8 @@ export const api = {
     call<SessionMeta>("DELETE", `${s(code)}/items/${id}`, token),
   end: (code: string, token: string) =>
     call<{ deleted: boolean }>("POST", `${s(code)}/end`, token, {}),
+  reopen: (code: string, token: string) =>
+    call<SessionMeta>("POST", `${s(code)}/reopen`, token, {}),
   remove: (code: string, token: string) => call<{ deleted: true }>("DELETE", s(code), token),
 };
 

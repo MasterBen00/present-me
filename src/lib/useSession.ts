@@ -43,7 +43,8 @@ export function useSession(code: string, token: string | null): SessionConn {
     let attempt = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let ping: ReturnType<typeof setInterval> | undefined;
-    let endedLocal = false;
+    // Only a deleted session is final. An ended one stays connected: its owner can reopen it.
+    let deleted = false;
 
     const connect = () => {
       if (stop) return;
@@ -73,10 +74,7 @@ export function useSession(code: string, token: string | null): SessionConn {
             setState(m.state);
             setViewers(m.viewers);
             setOffset(m.now - Date.now());
-            if (m.meta.ended) {
-              endedLocal = true;
-              setEnded({ deleted: false });
-            }
+            setEnded(m.meta.ended ? { deleted: false } : null);
             break;
           case "state":
             setState(m.state);
@@ -84,12 +82,14 @@ export function useSession(code: string, token: string | null): SessionConn {
             break;
           case "meta":
             setMeta(m.meta);
+            // The owner reopened it.
+            if (!m.meta.ended && !deleted) setEnded(null);
             break;
           case "viewers":
             setViewers(m.count);
             break;
           case "ended":
-            endedLocal = true;
+            deleted = m.deleted;
             setEnded({ deleted: m.deleted });
             break;
           case "ink":
@@ -103,7 +103,7 @@ export function useSession(code: string, token: string | null): SessionConn {
       ws.onclose = () => {
         clearInterval(ping);
         setConnected(false);
-        if (stop || endedLocal) return;
+        if (stop || deleted) return;
         const delay = Math.min(10000, 500 * 2 ** attempt++);
         retry = setTimeout(connect, delay);
       };

@@ -23,6 +23,12 @@ export interface DeckItem {
   error?: string;
 }
 
+/** Shape of the stage every viewer sees: 16:9 (landscape) or 9:16 (portrait). */
+export type Orientation = "landscape" | "portrait";
+/** Sessions created before the setting existed have no value: they're landscape. */
+export const orientationOf = (meta: Pick<SessionMeta, "orientation">): Orientation =>
+  meta.orientation === "portrait" ? "portrait" : "landscape";
+
 export interface SessionMeta {
   code: string;
   title: string;
@@ -30,6 +36,7 @@ export interface SessionMeta {
   expiresAt: number;
   deleteOnEnd: boolean;
   ended: boolean;
+  orientation?: Orientation;
   items: DeckItem[];
 }
 
@@ -50,7 +57,7 @@ export interface LiveState {
 }
 
 // ---- Ink (marker annotations) ----
-// Coordinates are normalized 0..1 within the 16:9 stage. Ink belongs to the current slide and is
+// Coordinates are normalized 0..1 within the stage. Ink belongs to the current slide and is
 // cleared when the slide changes.
 
 export type InkTool = "pen" | "highlighter";
@@ -155,6 +162,7 @@ export interface UpdateItemRequest {
 export interface UpdateSessionRequest {
   title?: string;
   deleteOnEnd?: boolean;
+  orientation?: Orientation;
   /** Full list of item ids in the new order. */
   order?: string[];
 }

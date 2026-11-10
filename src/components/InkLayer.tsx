@@ -14,22 +14,27 @@ interface Props {
   draw?: { tool: InkTool; color: string; onOp: (op: InkOp) => void } | null;
   /** A two-finger gesture (pinch/pan) is in progress: drop or finish the current stroke. */
   paused?: boolean;
+  /** The stage is 9:16 instead of 16:9. */
+  portrait?: boolean;
 }
 
 const SEND_MS = 33; // ~30 messages/s while drawing
 const MIN_STEP = 0.0015; // skip points closer than this (normalized)
 
-// The stage is always 16:9, so the SVG uses a fixed 16:9 coordinate space and scales with it.
-const VW = 1600;
-const VH = 900;
+// The stage has a fixed shape (16:9, or 9:16 in portrait), so the SVG uses a matching fixed
+// coordinate space and scales with it.
+const LONG = 1600;
+const SHORT = 900;
 
 const newId = () => Math.random().toString(36).slice(2, 12);
 
 /**
- * Marker overlay covering the 16:9 stage. Coordinates are normalized so ink lines up on every
+ * Marker overlay covering the stage. Coordinates are normalized so ink lines up on every
  * screen. Strokes appear as they're drawn; no animation (drawing is direct manipulation).
  */
-export function InkLayer({ strokes, draw, paused = false }: Props) {
+export function InkLayer({ strokes, draw, paused = false, portrait = false }: Props) {
+  const VW = portrait ? SHORT : LONG;
+  const VH = portrait ? LONG : SHORT;
   const boxRef = useRef<HTMLDivElement>(null);
   // In-progress stroke: points drawn locally but not yet flushed to the server.
   // `pointer` is the finger/pen that owns the stroke; other touches (a second finger, a palm)
@@ -150,7 +155,7 @@ export function InkLayer({ strokes, draw, paused = false }: Props) {
               d={strokePath(pts, VW, VH)}
               fill="none"
               stroke={s.color}
-              strokeWidth={INK_WIDTH[s.tool] * VH}
+              strokeWidth={INK_WIDTH[s.tool] * SHORT}
               strokeLinecap="round"
               strokeLinejoin="round"
               opacity={hl ? 0.35 : 1}

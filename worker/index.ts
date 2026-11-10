@@ -168,7 +168,6 @@ app.post("/api/sessions/:code/items", async (c) => {
   if (denied) return denied;
   const meta = await loadMeta(c);
   if (meta instanceof Response) return meta;
-  if (meta.ended) return err(c, 409, "Presentation has ended");
 
   const body = await c.req.json<AddItemRequest>().catch(() => null);
   if (!body || !ITEM_TYPES.includes(body.type)) return err(c, 400, "Unknown item type");

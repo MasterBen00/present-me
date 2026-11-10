@@ -2,7 +2,14 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { LIMITS } from "../../shared/protocol";
-import type { DeckItem, FileItemType, ItemType, SessionMeta } from "../../shared/protocol";
+import { orientationOf } from "../../shared/protocol";
+import type {
+  DeckItem,
+  FileItemType,
+  ItemType,
+  Orientation,
+  SessionMeta,
+} from "../../shared/protocol";
 import { api, uploadFile } from "../lib/api";
 import { countPdfPages } from "../lib/pdf";
 import { countPptxSlides } from "../lib/pptx";
@@ -217,6 +224,19 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
     }
   };
 
+  const orientation = orientationOf(meta);
+  const setOrientation = async (v: Orientation) => {
+    if (v === orientation) return;
+    const prev = meta;
+    setMeta({ ...meta, orientation: v });
+    try {
+      setMeta(await api.update(code, token, { orientation: v }));
+    } catch (e) {
+      setMeta(prev);
+      addError(e instanceof Error ? e.message : "Failed to save");
+    }
+  };
+
   const status = (it: DeckItem, up?: UploadState) => {
     if (up?.error) return <span className="text-danger">Failed: {up.error}</span>;
     if (it.status === "uploading")
@@ -273,11 +293,19 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
           <button
             onClick={onPresent}
             disabled={ready.length === 0}
-            title={ready.length === 0 ? "Add at least one slide first" : "Start presenting"}
+            title={
+              ready.length === 0
+                ? "Add at least one slide first"
+                : meta.ended
+                  ? "Reopen for viewers and present"
+                  : "Start presenting"
+            }
             className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 text-sm font-semibold text-white shadow-[0_10px_28px_-10px_oklch(0.55_0.2_275/0.9)] hover:from-indigo-400 hover:to-violet-400 disabled:from-surface-4 disabled:to-surface-4 disabled:text-muted disabled:shadow-none"
           >
             <Play className="size-3.5" />
-            <span className="hidden sm:inline">Start presenting</span>
+            <span className="hidden sm:inline">
+              {meta.ended ? "Present again" : "Start presenting"}
+            </span>
             <span className="sm:hidden">Present</span>
           </button>
         </div>
@@ -286,6 +314,17 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
       <main className="relative mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[1fr_360px]">
         {/* ── Content ──────────────────────────────────────── */}
         <section className="min-w-0 space-y-5">
+          {meta.ended && (
+            <div
+              role="status"
+              className="rounded-2xl bg-amber-500/[0.07] p-4 text-sm shadow-[0_0_0_1px_rgba(245,158,11,0.25)]"
+            >
+              <p className="font-semibold text-warn">This presentation has ended</p>
+              <p className="mt-0.5 text-warn-soft">
+                You can still edit the deck. Viewers see an ended screen until you present again.
+              </p>
+            </div>
+          )}
           <div
             role="button"
             tabIndex={0}
@@ -416,7 +455,11 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
                       >
                         <div
                           data-theme="dark"
-                          className="relative aspect-video w-24 shrink-0 overflow-hidden rounded-xl bg-black sm:w-32"
+                          className={`relative shrink-0 overflow-hidden rounded-xl bg-black ${
+                            orientation === "portrait"
+                              ? "aspect-[9/16] w-12 sm:w-14"
+                              : "aspect-video w-24 sm:w-32"
+                          }`}
                         >
                           {it.status === "ready" ? (
                             <SlideRenderer code={code} item={it} page={1} role="viewer" thumb />
@@ -522,6 +565,38 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
           </section>
 
           <section className={`space-y-4 rounded-3xl p-5 ${glass}`}>
+            <div>
+              <p className="text-sm text-fg-2">Viewer layout</p>
+              <p className="text-xs text-muted">The shape of the slide area on every screen.</p>
+              <div
+                role="radiogroup"
+                aria-label="Viewer layout"
+                className="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1"
+              >
+                {(["landscape", "portrait"] as const).map((o) => (
+                  <button
+                    key={o}
+                    type="button"
+                    role="radio"
+                    aria-checked={orientation === o}
+                    onClick={() => setOrientation(o)}
+                    className={`flex h-9 items-center justify-center gap-2 rounded-lg text-sm font-medium ${
+                      orientation === o
+                        ? "bg-indigo-500 text-white"
+                        : "text-fg-2 hover:bg-surface-3 hover:text-fg"
+                    }`}
+                  >
+                    <span
+                      aria-hidden
+                      className={`rounded-[3px] border-2 border-current ${
+                        o === "landscape" ? "h-3 w-5" : "h-5 w-3"
+                      }`}
+                    />
+                    {o === "landscape" ? "Landscape" : "Portrait"}
+                  </button>
+                ))}
+              </div>
+            </div>
             <Switch
               checked={meta.deleteOnEnd}
               onChange={toggleDelete}

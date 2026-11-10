@@ -2,6 +2,7 @@ import QRCode from "qrcode";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   INK_COLORS,
+  orientationOf,
   type ClientMessage,
   type InkOp,
   type InkStroke,
@@ -146,6 +147,7 @@ export function PresentView({
   const next = cur >= 0 ? slides[cur + 1] : undefined;
   const viewerLink = `${location.origin}/v/${code}`;
   const drawing = tool === "pen" || tool === "highlighter";
+  const portrait = orientationOf(meta) === "portrait";
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -441,9 +443,14 @@ export function PresentView({
 
       {/* ── Stage column + rail ─────────────────────────────── */}
       <div className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-3 sm:p-5 lg:flex-row lg:overflow-hidden">
-        <section className="flex min-h-0 flex-col gap-3 lg:flex-1">
-          {/* 16:9 stage fitted to the space, so ink and pointer line up with every viewer. */}
-          <div className="flex items-center justify-center sm:min-h-[16rem] sm:flex-1 sm:[container-type:size]">
+        <section className="flex min-h-0 flex-col gap-3 max-lg:shrink-0 lg:flex-1">
+          {/* Fixed-shape stage fitted to the space, so ink and pointer line up with every viewer.
+              A portrait stage is height-bound, so on phones it gets a fixed share of the screen. */}
+          <div
+            className={`flex items-center justify-center sm:min-h-[16rem] sm:flex-1 sm:[container-type:size] ${
+              portrait ? "h-[55dvh] [container-type:size] sm:h-auto" : ""
+            }`}
+          >
             <div
               ref={stageRef}
               data-theme="dark"
@@ -454,7 +461,11 @@ export function PresentView({
               }}
               onPointerLeave={() => tool === "pointer" && hidePointer()}
               // touch-none: the stage owns every touch (draw, laser, swipe, pinch-zoom).
-              className={`relative aspect-video w-full touch-none overflow-hidden rounded-xl bg-black select-none sm:rounded-2xl sm:w-[min(100cqw,calc(100cqh*16/9))] ${stageShadow} ${
+              className={`relative touch-none overflow-hidden rounded-xl bg-black select-none sm:rounded-2xl ${
+                portrait
+                  ? "aspect-[9/16] w-[min(100cqw,calc(100cqh*9/16))]"
+                  : "aspect-video w-full sm:w-[min(100cqw,calc(100cqh*16/9))]"
+              } ${stageShadow} ${
                 tool === "pointer"
                   ? "cursor-crosshair"
                   : tool === "none" && zoom.scale > 1
@@ -487,6 +498,7 @@ export function PresentView({
                   strokes={ink}
                   draw={drawing ? { tool: tool as InkTool, color, onOp: drawInk } : null}
                   paused={zoom.gesture}
+                  portrait={portrait}
                 />
               </div>
               {zoom.scale > 1 && (
@@ -533,14 +545,16 @@ export function PresentView({
         </section>
 
         {/* ── Rail ───────────────────────────────────────── */}
-        <aside className="flex min-h-0 flex-col gap-4 lg:w-80 lg:shrink-0">
+        <aside className="flex min-h-0 flex-col gap-4 max-lg:shrink-0 lg:w-80 lg:shrink-0">
           <section className={`hidden rounded-2xl p-3 lg:block ${glass}`}>
             <p className={`${label} mb-2 px-1`}>Up next</p>
             <button
               onClick={() => go(cur + 1)}
               disabled={!next}
               data-theme="dark"
-              className="block aspect-video w-full overflow-hidden rounded-xl bg-black shadow-[0_0_0_1px_var(--line)] hover:shadow-[0_0_0_2px_rgb(129,140,248)] disabled:cursor-default disabled:hover:shadow-[0_0_0_1px_var(--line)]"
+              className={`mx-auto block overflow-hidden rounded-xl bg-black shadow-[0_0_0_1px_var(--line)] hover:shadow-[0_0_0_2px_rgb(129,140,248)] disabled:cursor-default disabled:hover:shadow-[0_0_0_1px_var(--line)] ${
+                portrait ? "aspect-[9/16] w-28" : "aspect-video w-full"
+              }`}
               aria-label="Go to next slide"
             >
               {next ? (
@@ -553,7 +567,9 @@ export function PresentView({
             </button>
           </section>
 
-          <section className={`flex min-h-0 flex-col rounded-2xl p-3 lg:flex-1 ${glass}`}>
+          <section
+            className={`flex min-h-0 flex-col rounded-2xl p-3 max-lg:shrink-0 lg:flex-1 ${glass}`}
+          >
             <p className={`${label} mb-2 px-1`}>Slides</p>
             <div
               ref={listRef}
@@ -574,7 +590,9 @@ export function PresentView({
                 >
                   <span
                     data-theme="dark"
-                    className="relative h-16 w-28 shrink-0 sm:h-14 sm:w-24 overflow-hidden rounded-lg bg-black"
+                    className={`relative h-16 shrink-0 overflow-hidden rounded-lg bg-black sm:h-14 ${
+                      portrait ? "w-9 sm:w-8" : "w-28 sm:w-24"
+                    }`}
                   >
                     <LazyThumb>
                       <SlideRenderer code={code} item={s.item} page={s.page} role="viewer" thumb />

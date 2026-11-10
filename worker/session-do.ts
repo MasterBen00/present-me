@@ -4,6 +4,7 @@ import {
   INK_LIMITS,
   MAX_ITEMS,
   WS_PROTOCOL,
+  orientationOf,
   type ClientMessage,
   type DeckItem,
   type InkOp,
@@ -119,6 +120,11 @@ export class Session extends DurableObject<Env> {
     if (typeof patch.title === "string")
       meta.title = patch.title.trim().slice(0, 120) || "Untitled presentation";
     if (typeof patch.deleteOnEnd === "boolean") meta.deleteOnEnd = patch.deleteOnEnd;
+    if (patch.orientation === "landscape" || patch.orientation === "portrait") {
+      // Ink is normalized to the stage, so it would be distorted on a reshaped one.
+      if (patch.orientation !== orientationOf(meta)) this.clearInk();
+      meta.orientation = patch.orientation;
+    }
     if (Array.isArray(patch.order)) {
       const byId = new Map(meta.items.map((i) => [i.id, i]));
       if (patch.order.length !== meta.items.length || !patch.order.every((id) => byId.has(id))) {
@@ -145,9 +151,10 @@ export class Session extends DurableObject<Env> {
     return { deleted: false };
   }
 
-  /** Reopens an ended (not deleted) session. */
+  /** Reopens an ended (not deleted) session. Viewers still connected pick it up from the meta. */
   async reopen(): Promise<SessionMeta> {
     const meta = this.requireMeta();
+    if (!meta.ended) return meta;
     meta.ended = false;
     await this.saveMeta();
     return meta;

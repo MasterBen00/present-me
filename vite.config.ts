@@ -9,6 +9,9 @@ export default defineConfig({
   staged: {
     "*": "vp check --fix",
   },
+  server: {
+    allowedHosts: ["app.msar.dev"],
+  },
   fmt: {},
   lint: {
     plugins: ["react", "typescript", "oxc"],

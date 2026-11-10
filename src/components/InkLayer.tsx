@@ -12,6 +12,8 @@ interface Props {
   strokes: InkStroke[];
   /** Presenter only: when set, the layer captures pointer input and draws. */
   draw?: { tool: InkTool; color: string; onOp: (op: InkOp) => void } | null;
+  /** A two-finger gesture (pinch/pan) is in progress: drop or finish the current stroke. */
+  paused?: boolean;
 }
 
 const SEND_MS = 33; // ~30 messages/s while drawing
@@ -27,10 +29,18 @@ const newId = () => Math.random().toString(36).slice(2, 12);
  * Marker overlay covering the 16:9 stage. Coordinates are normalized so ink lines up on every
  * screen. Strokes appear as they're drawn; no animation (drawing is direct manipulation).
  */
-export function InkLayer({ strokes, draw }: Props) {
+export function InkLayer({ strokes, draw, paused = false }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   // In-progress stroke: points drawn locally but not yet flushed to the server.
-  const active = useRef<{ id: string; buf: InkPoint[]; last: InkPoint } | null>(null);
+  // `pointer` is the finger/pen that owns the stroke; other touches (a second finger, a palm)
+  // must never add points to it or end it.
+  const active = useRef<{
+    id: string;
+    pointer: number;
+    t: number;
+    buf: InkPoint[];
+    last: InkPoint;
+  } | null>(null);
   const [draft, setDraft] = useState<{ id: string; pts: InkPoint[] } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval>>(undefined);
   const drawRef = useRef(draw);
@@ -58,13 +68,24 @@ export function InkLayer({ strokes, draw }: Props) {
     return [Math.round(x * 10_000) / 10_000, Math.round(y * 10_000) / 10_000];
   };
 
+  /** A pinch began mid-stroke: a stroke this young was the pinch's first finger, so drop it. */
+  const abort = () => {
+    const a = active.current;
+    if (!a) return;
+    clearInterval(timer.current);
+    if (performance.now() - a.t < 350) drawRef.current?.onOp({ op: "undo" });
+    else flush();
+    active.current = null;
+    setDraft(null);
+  };
+
   const onDown = (e: React.PointerEvent) => {
-    if (!draw || e.button > 0) return;
+    if (!draw || e.button > 0 || !e.isPrimary || paused || active.current) return;
     const p = toPoint(e);
     if (!p) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const id = newId();
-    active.current = { id, buf: [], last: p };
+    active.current = { id, pointer: e.pointerId, t: performance.now(), buf: [], last: p };
     draw.onOp({ op: "add", stroke: { id, tool: draw.tool, color: draw.color, pts: [p] } });
     setDraft({ id, pts: [] });
     clearInterval(timer.current);
@@ -73,9 +94,11 @@ export function InkLayer({ strokes, draw }: Props) {
 
   const onMove = (e: React.PointerEvent) => {
     const a = active.current;
-    if (!a) return;
+    if (!a || e.pointerId !== a.pointer) return;
+    if (paused) return abort();
     // Coalesced events give smooth lines on fast strokes and pens.
-    const events = e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent];
+    const coalesced = e.nativeEvent.getCoalescedEvents?.();
+    const events = coalesced?.length ? coalesced : [e.nativeEvent];
     let added = false;
     for (const ev of events) {
       const p = toPoint(ev as unknown as React.PointerEvent);
@@ -88,8 +111,10 @@ export function InkLayer({ strokes, draw }: Props) {
     if (added) setDraft({ id: a.id, pts: [...a.buf] });
   };
 
-  const onUp = () => {
-    if (!active.current) return;
+  const onUp = (e: React.PointerEvent) => {
+    const a = active.current;
+    if (!a || e.pointerId !== a.pointer) return;
+    if (paused) return abort();
     clearInterval(timer.current);
     flush();
     active.current = null;
@@ -103,7 +128,13 @@ export function InkLayer({ strokes, draw }: Props) {
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
-      className={`absolute inset-0 ${draw ? "cursor-crosshair touch-none" : "pointer-events-none"}`}
+      onLostPointerCapture={onUp}
+      onContextMenu={draw ? (e) => e.preventDefault() : undefined}
+      className={`absolute inset-0 ${
+        draw
+          ? "cursor-crosshair touch-none select-none [-webkit-touch-callout:none]"
+          : "pointer-events-none"
+      }`}
     >
       <svg
         viewBox={`0 0 ${VW} ${VH}`}

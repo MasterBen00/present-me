@@ -10,6 +10,7 @@ import {
   type SessionMeta,
 } from "../../shared/protocol";
 import { flatten, slideIndex } from "../lib/slides";
+import { useStageZoom } from "../lib/useStageZoom";
 import type { Slide } from "../lib/slides";
 import { Backdrop, glass, stageShadow } from "./Backdrop";
 import { ConfirmDialog, type ConfirmOptions } from "./ConfirmDialog";
@@ -29,6 +30,8 @@ import {
   Trash,
   Undo,
   Users,
+  ZoomIn,
+  ZoomOut,
 } from "./icons";
 import { InkLayer } from "./InkLayer";
 import { SlideRenderer } from "./SlideRenderer";
@@ -132,7 +135,7 @@ export function PresentView({
   const [qr, setQr] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<(ConfirmOptions & { run: () => void }) | null>(null);
   const lastPtr = useRef(0);
-  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   const slides = useMemo<Slide[]>(
     () => flatten(meta.items).filter((s) => s.item.status === "ready"),
@@ -189,6 +192,17 @@ export function PresentView({
     },
     [tool, hidePointer],
   );
+  const zoom = useStageZoom({
+    stageRef,
+    contentRef,
+    panWithOneFinger: tool === "none",
+    onSwipe: (dir) => go(cur + dir),
+  });
+  const { reset: resetZoom, zoomBy } = zoom;
+  // A new slide starts unzoomed.
+  useEffect(() => resetZoom(), [cur, resetZoom]);
+  const toggleZoom = () => (zoom.scale > 1 ? resetZoom() : zoomBy(2));
+
   const undo = useCallback(() => ink.length && drawInk({ op: "undo" }), [ink.length, drawInk]);
   const clear = useCallback(() => ink.length && drawInk({ op: "clear" }), [ink.length, drawInk]);
 
@@ -243,6 +257,16 @@ export function PresentView({
         case "c":
           clear();
           break;
+        case "+":
+        case "=":
+          zoomBy(1.5);
+          break;
+        case "-":
+          zoomBy(1 / 1.5);
+          break;
+        case "0":
+          resetZoom();
+          break;
         case "Escape":
           if (tool !== "none") pickTool(tool);
           break;
@@ -252,34 +276,21 @@ export function PresentView({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, cur, slides.length, toggleFs, pickTool, undo, clear, tool, drawing]);
+  }, [go, cur, slides.length, toggleFs, pickTool, undo, clear, tool, drawing, zoomBy, resetZoom]);
 
   const onStageMove = (e: React.PointerEvent) => {
-    if (tool !== "pointer") return;
+    if (tool !== "pointer" || zoom.gesture) return;
     const t = performance.now();
     if (t - lastPtr.current < 33) return;
     lastPtr.current = t;
-    const r = stageRef.current?.getBoundingClientRect();
+    // The zoomed content's box, so the laser lands on the same slide spot for viewers.
+    const r = contentRef.current?.getBoundingClientRect();
     if (!r || !r.width || !r.height) return;
     send({
       t: "pointer",
       x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
       y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
     });
-  };
-
-  // Touch swipe on the stage flips slides, but only when no tool owns the gesture.
-  const onStageDown = (e: React.PointerEvent) => {
-    swipe.current =
-      tool === "none" && e.pointerType === "touch" ? { x: e.clientX, y: e.clientY } : null;
-  };
-  const onStageUp = (e: React.PointerEvent) => {
-    const s = swipe.current;
-    swipe.current = null;
-    if (!s) return;
-    const dx = e.clientX - s.x;
-    const dy = e.clientY - s.y;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? cur + 1 : cur - 1);
   };
 
   const askEnd = () =>
@@ -355,6 +366,14 @@ export function PresentView({
           ))}
         </div>
       )}
+      <button
+        onClick={toggleZoom}
+        aria-pressed={zoom.scale > 1}
+        title={zoom.scale > 1 ? "Reset zoom (0)" : "Zoom in (+). Pinch to zoom, two fingers to pan"}
+        className={`${toolBtn} ${zoom.scale > 1 ? toolOn : ""}`}
+      >
+        {zoom.scale > 1 ? <ZoomOut /> : <ZoomIn />}
+      </button>
       <button onClick={undo} disabled={!ink.length} title="Undo (Z)" className={toolBtn}>
         <Undo />
       </button>
@@ -428,38 +447,62 @@ export function PresentView({
             <div
               ref={stageRef}
               data-theme="dark"
-              onPointerMove={onStageMove}
-              onPointerDown={onStageDown}
-              onPointerUp={onStageUp}
-              onPointerCancel={() => (swipe.current = null)}
+              {...zoom.handlers}
+              onPointerMove={(e) => {
+                zoom.handlers.onPointerMove(e);
+                onStageMove(e);
+              }}
               onPointerLeave={() => tool === "pointer" && hidePointer()}
-              className={`relative aspect-video w-full overflow-hidden rounded-xl bg-black sm:rounded-2xl sm:w-[min(100cqw,calc(100cqh*16/9))] ${stageShadow} ${
-                tool === "pointer" ? "cursor-crosshair touch-none" : "touch-pan-y"
+              // touch-none: the stage owns every touch (draw, laser, swipe, pinch-zoom).
+              className={`relative aspect-video w-full touch-none overflow-hidden rounded-xl bg-black select-none sm:rounded-2xl sm:w-[min(100cqw,calc(100cqh*16/9))] ${stageShadow} ${
+                tool === "pointer"
+                  ? "cursor-crosshair"
+                  : tool === "none" && zoom.scale > 1
+                    ? "cursor-grab active:cursor-grabbing"
+                    : ""
               }`}
             >
-              {slide ? (
-                <SlideRenderer
-                  key={slide.item.id}
-                  code={code}
-                  item={slide.item}
-                  page={slide.page}
-                  role="presenter"
-                  offset={offset}
-                  onMedia={(playing, time) => send({ t: "media", playing, time })}
-                  onPdfPages={(n) => onPdfPages(slide.item.id, n)}
+              {/* Zoom transforms this layer; slide and ink scale together so marks stay put. */}
+              <div ref={contentRef} className="absolute inset-0 origin-top-left">
+                {slide ? (
+                  <SlideRenderer
+                    key={slide.item.id}
+                    code={code}
+                    item={slide.item}
+                    page={slide.page}
+                    role="presenter"
+                    offset={offset}
+                    onMedia={(playing, time) => send({ t: "media", playing, time })}
+                    onPdfPages={(n) => onPdfPages(slide.item.id, n)}
+                  />
+                ) : (
+                  <div className="flex h-full flex-col items-center justify-center gap-2 text-muted">
+                    <p>Nothing to present yet.</p>
+                    <button onClick={onEdit} className="text-sm text-accent hover:underline">
+                      Add slides
+                    </button>
+                  </div>
+                )}
+                <InkLayer
+                  strokes={ink}
+                  draw={drawing ? { tool: tool as InkTool, color, onOp: drawInk } : null}
+                  paused={zoom.gesture}
                 />
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-2 text-muted">
-                  <p>Nothing to present yet.</p>
-                  <button onClick={onEdit} className="text-sm text-accent hover:underline">
-                    Add slides
+              </div>
+              {zoom.scale > 1 && (
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="absolute top-2 left-2 z-10 flex items-center gap-1 rounded-full bg-black/70 py-1 pr-1 pl-3 text-sm text-white shadow-[0_0_0_1px_rgba(255,255,255,0.15)] backdrop-blur"
+                >
+                  <span className="tabular-nums">{zoom.scale.toFixed(1)}×</span>
+                  <button
+                    onClick={resetZoom}
+                    className="rounded-full px-2.5 py-1 font-medium hover:bg-white/20 active:bg-white/25"
+                  >
+                    Reset
                   </button>
                 </div>
               )}
-              <InkLayer
-                strokes={ink}
-                draw={drawing ? { tool: tool as InkTool, color, onOp: drawInk } : null}
-              />
             </div>
           </div>
 
@@ -590,6 +633,10 @@ export function PresentView({
             </span>
             <span>
               <Kbd>1–5</Kbd> color
+            </span>
+            <span>
+              <Kbd>+</Kbd>
+              <Kbd>−</Kbd> zoom
             </span>
             <span>
               <Kbd>Z</Kbd> undo

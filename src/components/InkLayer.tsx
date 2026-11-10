@@ -6,7 +6,7 @@ import {
   type InkStroke,
   type InkTool,
 } from "../../shared/protocol";
-import { INK_WIDTH, strokePath } from "../lib/ink";
+import { INK_WIDTH, inkPath } from "../lib/ink";
 
 interface Props {
   strokes: InkStroke[];
@@ -152,7 +152,7 @@ export function InkLayer({ strokes, draw, paused = false, portrait = false }: Pr
           return (
             <path
               key={s.id}
-              d={strokePath(pts, VW, VH)}
+              d={inkPath(s.tool, pts, VW, VH)}
               fill="none"
               stroke={s.color}
               strokeWidth={INK_WIDTH[s.tool] * SHORT}

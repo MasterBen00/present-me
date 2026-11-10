@@ -2,9 +2,12 @@ import QRCode from "qrcode";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   INK_COLORS,
+  INK_SHAPES,
+  isInkShape,
   orientationOf,
   type ClientMessage,
   type InkOp,
+  type InkShape,
   type InkStroke,
   type InkTool,
   type LiveState,
@@ -27,6 +30,11 @@ import {
   Minimize,
   Pen,
   Pointer,
+  ShapeArrow,
+  ShapeEllipse,
+  ShapeLine,
+  ShapeRect,
+  Shapes,
   Stop,
   Trash,
   Undo,
@@ -72,6 +80,12 @@ const TYPE_LABEL = {
   youtube: "YouTube",
   html: "Interactive",
   embed: "Website",
+};
+const SHAPE: Record<InkShape, { label: string; key: string; icon: typeof Shapes }> = {
+  line: { label: "Line", key: "L", icon: ShapeLine },
+  arrow: { label: "Arrow", key: "A", icon: ShapeArrow },
+  rect: { label: "Rectangle", key: "R", icon: ShapeRect },
+  ellipse: { label: "Ellipse", key: "O", icon: ShapeEllipse },
 };
 const COLOR_NAME: Record<string, string> = {
   "#ef4444": "Red",
@@ -130,6 +144,8 @@ export function PresentView({
   const listRef = useRef<HTMLDivElement>(null);
   const [tool, setTool] = useState<Tool>("none");
   const [color, setColor] = useState<string>(INK_COLORS[0]);
+  // The shape the Shapes button picks: the one used last.
+  const [shape, setShape] = useState<InkShape>("rect");
   const [startedAt, setStartedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   const [fs, setFs] = useState(false);
@@ -146,7 +162,8 @@ export function PresentView({
   const slide = cur >= 0 ? slides[cur] : undefined;
   const next = cur >= 0 ? slides[cur + 1] : undefined;
   const viewerLink = `${location.origin}/v/${code}`;
-  const drawing = tool === "pen" || tool === "highlighter";
+  const drawing = tool !== "none" && tool !== "pointer";
+  const shaping = isInkShape(tool);
   const portrait = orientationOf(meta) === "portrait";
 
   useEffect(() => {
@@ -201,6 +218,15 @@ export function PresentView({
     onSwipe: (dir) => go(cur + dir),
   });
   const { reset: resetZoom, zoomBy } = zoom;
+  /** Switches to a shape (never toggles off: the Shapes button does that). */
+  const pickShape = useCallback(
+    (s: InkShape) => {
+      if (tool === "pointer") hidePointer();
+      setShape(s);
+      setTool(s);
+    },
+    [tool, hidePointer],
+  );
   // A new slide starts unzoomed.
   useEffect(() => resetZoom(), [cur, resetZoom]);
   const toggleZoom = () => (zoom.scale > 1 ? resetZoom() : zoomBy(2));
@@ -253,6 +279,18 @@ export function PresentView({
         case "h":
           pickTool("highlighter");
           break;
+        case "l":
+          pickShape("line");
+          break;
+        case "a":
+          pickShape("arrow");
+          break;
+        case "r":
+          pickShape("rect");
+          break;
+        case "o":
+          pickShape("ellipse");
+          break;
         case "z":
           undo();
           break;
@@ -278,7 +316,20 @@ export function PresentView({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, cur, slides.length, toggleFs, pickTool, undo, clear, tool, drawing, zoomBy, resetZoom]);
+  }, [
+    go,
+    cur,
+    slides.length,
+    toggleFs,
+    pickTool,
+    pickShape,
+    undo,
+    clear,
+    tool,
+    drawing,
+    zoomBy,
+    resetZoom,
+  ]);
 
   const onStageMove = (e: React.PointerEvent) => {
     if (tool !== "pointer" || zoom.gesture) return;
@@ -346,6 +397,40 @@ export function PresentView({
       >
         <Highlighter />
       </button>
+      <button
+        onClick={() => (shaping ? pickTool(tool) : pickShape(shape))}
+        aria-pressed={shaping}
+        title="Shapes: line (L), arrow (A), rectangle (R), ellipse (O)"
+        className={`${toolBtn} ${shaping ? toolOn : ""}`}
+      >
+        <Shapes />
+      </button>
+      {shaping && (
+        <div
+          className="flex items-center rounded-xl bg-surface-2 p-0.5"
+          role="radiogroup"
+          aria-label="Shape"
+        >
+          {INK_SHAPES.map((s) => {
+            const { label: name, key, icon: ShapeIcon } = SHAPE[s];
+            return (
+              <button
+                key={s}
+                role="radio"
+                aria-checked={tool === s}
+                aria-label={`${name} (${key})`}
+                title={`${name} (${key})`}
+                onClick={() => pickShape(s)}
+                className={`inline-flex size-11 items-center justify-center rounded-lg text-fg-2 hover:text-fg sm:size-9 [&>svg]:size-5 sm:[&>svg]:size-4 ${
+                  tool === s ? "bg-surface-4 !text-fg" : ""
+                }`}
+              >
+                <ShapeIcon />
+              </button>
+            );
+          })}
+        </div>
+      )}
       {drawing && (
         <div
           className="flex items-center gap-2.5 px-1.5 sm:gap-1.5 sm:px-1"
@@ -648,6 +733,12 @@ export function PresentView({
             </span>
             <span>
               <Kbd>H</Kbd> highlight
+            </span>
+            <span>
+              <Kbd>L</Kbd>
+              <Kbd>A</Kbd>
+              <Kbd>R</Kbd>
+              <Kbd>O</Kbd> shapes
             </span>
             <span>
               <Kbd>1–5</Kbd> color

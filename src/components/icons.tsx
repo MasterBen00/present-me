@@ -199,6 +199,32 @@ export const ZoomOut = (p: P) => (
     <path d="m20 20-4-4M8 11h6" />
   </Icon>
 );
+export const Shapes = (p: P) => (
+  <Icon {...p}>
+    <rect x="3" y="11" width="10" height="10" rx="1.5" />
+    <circle cx="16" cy="8" r="5" />
+  </Icon>
+);
+export const ShapeLine = (p: P) => (
+  <Icon {...p}>
+    <path d="M5 19 19 5" />
+  </Icon>
+);
+export const ShapeArrow = (p: P) => (
+  <Icon {...p}>
+    <path d="M5 19 19 5M10 5h9v9" />
+  </Icon>
+);
+export const ShapeRect = (p: P) => (
+  <Icon {...p}>
+    <rect x="3" y="5" width="18" height="14" rx="1.5" />
+  </Icon>
+);
+export const ShapeEllipse = (p: P) => (
+  <Icon {...p}>
+    <ellipse cx="12" cy="12" rx="9" ry="7" />
+  </Icon>
+);
 export const Camera = (p: P) => (
   <Icon {...p}>
     <path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z" />

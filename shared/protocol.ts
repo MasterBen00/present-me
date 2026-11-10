@@ -60,7 +60,13 @@ export interface LiveState {
 // Coordinates are normalized 0..1 within the stage. Ink belongs to the current slide and is
 // cleared when the slide changes.
 
-export type InkTool = "pen" | "highlighter";
+export const INK_TOOLS = ["pen", "highlighter", "line", "arrow", "rect", "ellipse"] as const;
+export type InkTool = (typeof INK_TOOLS)[number];
+/** Shapes are dragged from one corner to the other: only a stroke's first and last points count. */
+export const INK_SHAPES = ["line", "arrow", "rect", "ellipse"] as const;
+export type InkShape = (typeof INK_SHAPES)[number];
+export const isInkShape = (t: string): t is InkShape =>
+  (INK_SHAPES as readonly string[]).includes(t);
 export type InkPoint = [x: number, y: number];
 
 export interface InkStroke {

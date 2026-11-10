@@ -36,3 +36,7 @@ dist-ssr
 .dev.vars*
 !.dev.vars.example
 worker-configuration.d.ts
+
+pnpm-lock.yaml
+yarn.lock
+

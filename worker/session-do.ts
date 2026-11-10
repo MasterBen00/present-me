@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   INK_COLORS,
   INK_LIMITS,
+  INK_TOOLS,
   MAX_ITEMS,
   WS_PROTOCOL,
   orientationOf,
@@ -341,7 +342,7 @@ export class Session extends DurableObject<Env> {
       case "add": {
         const s = msg.stroke;
         if (!s || typeof s.id !== "string" || s.id.length > 32) return null;
-        if (s.tool !== "pen" && s.tool !== "highlighter") return null;
+        if (!(INK_TOOLS as readonly string[]).includes(s.tool)) return null;
         if (!(INK_COLORS as readonly string[]).includes(s.color)) return null;
         if (this.ink.length >= INK_LIMITS.strokes || this.ink.some((x) => x.id === s.id))
           return null;

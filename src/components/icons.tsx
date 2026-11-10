@@ -199,3 +199,9 @@ export const ZoomOut = (p: P) => (
     <path d="m20 20-4-4M8 11h6" />
   </Icon>
 );
+export const Camera = (p: P) => (
+  <Icon {...p}>
+    <path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z" />
+    <circle cx="12" cy="13" r="3.5" />
+  </Icon>
+);

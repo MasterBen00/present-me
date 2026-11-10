@@ -9,7 +9,8 @@ import { SiteFooter } from "../components/SiteFooter";
 import { Switch } from "../components/Switch";
 import { useDocumentTitle } from "../lib/title";
 import { useRecent } from "../lib/recent";
-import { History } from "../components/icons";
+import { Camera, History } from "../components/icons";
+import { QrScanDialog } from "../components/QrScanDialog";
 import { RecentDialog } from "../components/RecentDialog";
 
 const CODE_LENGTH = 6;
@@ -25,6 +26,18 @@ function normalizeCode(raw: string): string {
     .slice(0, CODE_LENGTH);
 }
 
+/**
+ * Reads a scanned QR: only a viewer link (…/v/CODE) or a bare code counts, so a QR pointing
+ * anywhere else is ignored instead of being squeezed into a code.
+ */
+function codeFromQr(text: string): string | null {
+  const t = text.trim();
+  const raw = /\/v\/([^/?#\s]+)/i.exec(t)?.[1] ?? t;
+  if (raw.length !== CODE_LENGTH) return null;
+  const code = normalizeCode(raw);
+  return code.length === CODE_LENGTH ? code : null;
+}
+
 export function CreatePage() {
   useDocumentTitle(null);
   const [title, setTitle] = useState("");
@@ -35,6 +48,12 @@ export function CreatePage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [join, setJoin] = useState("");
+  const [scanOpen, setScanOpen] = useState(false);
+  const closeScan = useCallback(() => setScanOpen(false), []);
+  const onScanned = useCallback((code: string) => {
+    setScanOpen(false);
+    navigate(`/v/${code}`);
+  }, []);
 
   const create = async (e: FormEvent) => {
     e.preventDefault();
@@ -135,7 +154,19 @@ export function CreatePage() {
         </motion.form>
 
         <motion.form variants={enter} onSubmit={doJoin} className={card}>
-          <h2 className="text-sm font-medium text-fg-2">Join as a viewer</h2>
+          <div className="flex items-center gap-3">
+            <h2 className="flex-1 text-sm font-medium text-fg-2">Join as a viewer</h2>
+            <button
+              type="button"
+              onClick={() => setScanOpen(true)}
+              aria-haspopup="dialog"
+              title="Scan the presenter's QR code"
+              className="-my-1.5 inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-surface-2 px-3 text-sm font-medium text-fg-2 shadow-[0_0_0_1px_var(--line)] hover:bg-surface-3 hover:text-fg"
+            >
+              <Camera />
+              Scan QR
+            </button>
+          </div>
           <CodeInput value={join} onChange={setJoin} />
           <button
             disabled={join.length !== CODE_LENGTH}
@@ -154,6 +185,7 @@ export function CreatePage() {
         </motion.div>
       </motion.main>
       <RecentDialog open={recentOpen} onClose={closeRecent} />
+      <QrScanDialog open={scanOpen} onClose={closeScan} onCode={onScanned} parse={codeFromQr} />
     </div>
   );
 }

@@ -94,8 +94,9 @@ function LazyThumb({ children }: { children: React.ReactNode }) {
   );
 }
 
+// Phones get 48px targets and 24px icons; tablet/desktop keep the compact dock.
 const toolBtn =
-  "inline-flex size-10 items-center justify-center rounded-xl text-fg-2 hover:bg-surface-3 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent";
+  "inline-flex size-12 items-center [&>svg]:size-6 sm:size-10 sm:[&>svg]:size-4 justify-center rounded-xl text-fg-2 hover:bg-surface-3 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent";
 const toolOn = "!bg-fg !text-page";
 const pill = "inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-xs";
 const label = "text-[11px] font-medium tracking-wider text-muted uppercase";
@@ -131,6 +132,7 @@ export function PresentView({
   const [qr, setQr] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<(ConfirmOptions & { run: () => void }) | null>(null);
   const lastPtr = useRef(0);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
 
   const slides = useMemo<Slide[]>(
     () => flatten(meta.items).filter((s) => s.item.status === "ready"),
@@ -266,6 +268,20 @@ export function PresentView({
     });
   };
 
+  // Touch swipe on the stage flips slides, but only when no tool owns the gesture.
+  const onStageDown = (e: React.PointerEvent) => {
+    swipe.current =
+      tool === "none" && e.pointerType === "touch" ? { x: e.clientX, y: e.clientY } : null;
+  };
+  const onStageUp = (e: React.PointerEvent) => {
+    const s = swipe.current;
+    swipe.current = null;
+    if (!s) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? cur + 1 : cur - 1);
+  };
+
   const askEnd = () =>
     setConfirm({
       title: "End the presentation?",
@@ -286,7 +302,7 @@ export function PresentView({
     });
 
   const counter = (
-    <span className="min-w-14 text-center text-sm text-fg-2 tabular-nums">
+    <span className="min-w-14 text-center text-base text-fg-2 tabular-nums sm:text-sm">
       <span className="font-semibold text-fg">{slides.length ? cur + 1 : 0}</span> / {slides.length}
     </span>
   );
@@ -318,7 +334,11 @@ export function PresentView({
         <Highlighter />
       </button>
       {drawing && (
-        <div className="flex items-center gap-1.5 px-1" role="radiogroup" aria-label="Ink color">
+        <div
+          className="flex items-center gap-2.5 px-1.5 sm:gap-1.5 sm:px-1"
+          role="radiogroup"
+          aria-label="Ink color"
+        >
           {INK_COLORS.map((c, i) => (
             <button
               key={c}
@@ -327,7 +347,7 @@ export function PresentView({
               aria-label={`${COLOR_NAME[c]} (${i + 1})`}
               title={`${COLOR_NAME[c]} (${i + 1})`}
               onClick={() => setColor(c)}
-              className={`size-6 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.25)] ${
+              className={`size-8 rounded-full sm:size-6 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.25)] ${
                 color === c ? "ring-2 ring-white ring-offset-2 ring-offset-slate-900" : ""
               }`}
               style={{ background: c }}
@@ -350,7 +370,7 @@ export function PresentView({
 
       {/* ── Top bar ─────────────────────────────────────────── */}
       <header className="relative flex items-center gap-2 px-3 pt-3 sm:gap-3 sm:px-5">
-        <button onClick={onEdit} className={`${toolBtn} w-auto gap-1.5 px-3 text-sm`}>
+        <button onClick={onEdit} className={`${toolBtn} w-auto gap-1.5 px-3 text-sm sm:w-auto`}>
           <ArrowLeft />
           <span className="hidden sm:inline">Edit deck</span>
         </button>
@@ -380,12 +400,8 @@ export function PresentView({
             <span className="font-mono tabular-nums">{fmtTime(elapsed)}</span>
           </button>
         </div>
-        <ThemeToggle className="hidden sm:inline-flex" />
-        <button
-          onClick={toggleFs}
-          title="Full screen (F)"
-          className={`${toolBtn} hidden sm:inline-flex`}
-        >
+        <ThemeToggle className="max-sm:hidden" />
+        <button onClick={toggleFs} title="Full screen (F)" className={`${toolBtn} max-sm:hidden`}>
           {fs ? <Minimize /> : <Maximize />}
         </button>
         <button
@@ -397,15 +413,15 @@ export function PresentView({
         </button>
         <button
           onClick={askEnd}
-          className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 text-sm font-medium text-white shadow-[0_8px_24px_-10px_rgba(225,29,72,0.8)] hover:bg-rose-500"
+          className="inline-flex h-12 items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-base sm:h-10 sm:px-3.5 sm:text-sm font-medium text-white shadow-[0_8px_24px_-10px_rgba(225,29,72,0.8)] hover:bg-rose-500"
         >
-          <Stop className="size-3.5" />
+          <Stop className="size-4 sm:size-3.5" />
           End
         </button>
       </header>
 
       {/* ── Stage column + rail ─────────────────────────────── */}
-      <div className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-5 lg:flex-row lg:overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-3 sm:p-5 lg:flex-row lg:overflow-hidden">
         <section className="flex min-h-0 flex-col gap-3 lg:flex-1">
           {/* 16:9 stage fitted to the space, so ink and pointer line up with every viewer. */}
           <div className="flex items-center justify-center sm:min-h-[16rem] sm:flex-1 sm:[container-type:size]">
@@ -413,9 +429,12 @@ export function PresentView({
               ref={stageRef}
               data-theme="dark"
               onPointerMove={onStageMove}
+              onPointerDown={onStageDown}
+              onPointerUp={onStageUp}
+              onPointerCancel={() => (swipe.current = null)}
               onPointerLeave={() => tool === "pointer" && hidePointer()}
-              className={`relative aspect-video w-full overflow-hidden rounded-2xl bg-black sm:w-[min(100cqw,calc(100cqh*16/9))] ${stageShadow} ${
-                tool === "pointer" ? "cursor-crosshair" : ""
+              className={`relative aspect-video w-full overflow-hidden rounded-xl bg-black sm:rounded-2xl sm:w-[min(100cqw,calc(100cqh*16/9))] ${stageShadow} ${
+                tool === "pointer" ? "cursor-crosshair touch-none" : "touch-pan-y"
               }`}
             >
               {slide ? (
@@ -468,32 +487,6 @@ export function PresentView({
               {tools}
             </div>
           </div>
-
-          {/* Phone remote: big thumb-friendly buttons. */}
-          <div className="space-y-3 sm:hidden">
-            <div
-              className={`flex flex-wrap items-center justify-center gap-1 rounded-2xl p-1.5 ${glass}`}
-            >
-              {tools}
-            </div>
-            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-              <button
-                onClick={() => go(cur - 1)}
-                disabled={cur <= 0}
-                className="flex h-16 items-center justify-center gap-1 rounded-2xl bg-surface-2 text-lg font-medium disabled:opacity-30"
-              >
-                <ChevronLeft className="size-6" /> Prev
-              </button>
-              {counter}
-              <button
-                onClick={() => go(cur + 1)}
-                disabled={cur < 0 || cur >= slides.length - 1}
-                className="flex h-16 items-center justify-center gap-1 rounded-2xl bg-indigo-500 text-lg font-medium text-white shadow-[0_12px_32px_-12px_oklch(0.55_0.2_275/0.9)] disabled:opacity-30"
-              >
-                Next <ChevronRight className="size-6" />
-              </button>
-            </div>
-          </div>
         </section>
 
         {/* ── Rail ───────────────────────────────────────── */}
@@ -538,12 +531,12 @@ export function PresentView({
                 >
                   <span
                     data-theme="dark"
-                    className="relative h-14 w-24 shrink-0 overflow-hidden rounded-lg bg-black"
+                    className="relative h-16 w-28 shrink-0 sm:h-14 sm:w-24 overflow-hidden rounded-lg bg-black"
                   >
                     <LazyThumb>
                       <SlideRenderer code={code} item={s.item} page={s.page} role="viewer" thumb />
                     </LazyThumb>
-                    <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[10px] text-slate-100 tabular-nums lg:hidden">
+                    <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-xs sm:text-[10px] text-slate-100 tabular-nums lg:hidden">
                       {i + 1}
                     </span>
                   </span>
@@ -607,6 +600,32 @@ export function PresentView({
           </p>
         </aside>
       </div>
+
+      {/* Phone remote: pinned to the bottom so it's always under the thumb. */}
+      <footer
+        className={`relative z-10 space-y-2 rounded-t-3xl px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:hidden ${glass}`}
+      >
+        <div className="flex flex-wrap items-center justify-center gap-1">{tools}</div>
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+          <button
+            onClick={() => go(cur - 1)}
+            disabled={cur <= 0}
+            aria-label="Previous slide"
+            className="flex h-18 items-center justify-center gap-1 rounded-2xl bg-surface-2 text-lg font-semibold active:scale-[0.97] active:bg-surface-3 disabled:opacity-30"
+          >
+            <ChevronLeft className="size-7" /> Prev
+          </button>
+          {counter}
+          <button
+            onClick={() => go(cur + 1)}
+            disabled={cur < 0 || cur >= slides.length - 1}
+            aria-label="Next slide"
+            className="flex h-18 items-center justify-center gap-1 rounded-2xl bg-indigo-500 text-lg font-semibold text-white shadow-[0_12px_32px_-12px_oklch(0.55_0.2_275/0.9)] active:scale-[0.97] active:bg-indigo-600 disabled:opacity-30"
+          >
+            Next <ChevronRight className="size-7" />
+          </button>
+        </div>
+      </footer>
 
       <ConfirmDialog
         open={!!confirm}

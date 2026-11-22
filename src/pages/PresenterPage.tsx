@@ -9,15 +9,18 @@ import { useSession } from "../lib/useSession";
 import { useDocumentTitle } from "../lib/title";
 import { forgetRecent, recordRecent, refreshRecent } from "../lib/recent";
 
+import { BrandMark } from "../components/Brand";
+
 function Screen({ title, text, home = true }: { title: string; text?: string; home?: boolean }) {
   return (
     <main className="flex min-h-full flex-col items-center justify-center gap-3 px-6 text-center">
-      <h1 className="text-2xl font-semibold">{title}</h1>
+      <BrandMark className="mb-3 size-14" />
+      <h1 className="text-3xl font-extrabold tracking-tight text-fg sm:text-4xl">{title}</h1>
       {text && <p className="max-w-md text-muted">{text}</p>}
       {home && (
         <button
           onClick={() => navigate("/")}
-          className="mt-2 rounded-lg bg-surface-4 px-4 py-2 hover:bg-surface-4"
+          className="mt-3 inline-flex h-11 items-center rounded-full bg-gradient-to-r from-brand-500 via-[#5b8cff] to-signal-500 px-6 font-semibold text-white shadow-[0_12px_28px_-12px_rgb(124_108_255/0.9)] hover:brightness-110"
         >
           Home
         </button>

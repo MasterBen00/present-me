@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { enter } from "../lib/motion";
 import { useDocumentTitle } from "../lib/title";
 import { Backdrop } from "./Backdrop";
+import { BrandLink } from "./Brand";
 import { Link } from "./Link";
 import { SiteFooter } from "./SiteFooter";
 import { ThemeToggle } from "./ThemeToggle";
@@ -21,20 +22,18 @@ export function InfoLayout({
 }) {
   useDocumentTitle(title);
   return (
-    <div className="relative min-h-full bg-page text-fg-2">
+    <div className="relative flex min-h-full flex-col bg-page text-fg-2">
       <Backdrop />
-      <header className="relative mx-auto flex max-w-3xl items-center gap-3 px-5 py-5">
-        <Link href="/" className="flex items-center gap-2.5 font-semibold text-fg">
-          <img src="/favicon.svg" alt="" className="size-8 rounded-lg" />
-          Present Me
-        </Link>
+      <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center gap-2 px-4 py-4 sm:px-6">
+        <BrandLink />
         <span className="flex-1" />
-        <ThemeToggle />
+        <ThemeToggle className="!rounded-full" />
         <Link
           href="/"
-          className="rounded-xl bg-surface-2 px-3.5 py-2 text-sm font-medium text-fg transition-colors duration-150 hover:bg-surface-4"
+          className="inline-flex h-10 items-center rounded-full bg-gradient-to-r from-brand-500 via-[#5b8cff] to-signal-500 px-4 text-sm font-semibold text-white shadow-[0_10px_24px_-12px_rgb(124_108_255/0.9)] hover:brightness-110"
         >
-          Start presenting
+          <span className="sm:hidden">Start</span>
+          <span className="hidden sm:inline">Start presenting</span>
         </Link>
       </header>
 
@@ -43,17 +42,20 @@ export function InfoLayout({
         variants={enter}
         initial="hidden"
         animate="show"
-        className="relative mx-auto max-w-3xl px-5 pt-6 pb-16"
+        className="relative z-10 mx-auto w-full max-w-3xl flex-1 px-4 pt-10 pb-20 sm:px-6"
       >
-        <h1 className="text-3xl font-bold tracking-tight text-fg sm:text-4xl">{title}</h1>
-        {updated && <p className="mt-2 text-sm text-subtle">Last updated {updated}</p>}
-        {intro && <div className="mt-4 text-lg text-fg-2">{intro}</div>}
-        <article className="mt-10 space-y-4 leading-relaxed [&_a]:text-accent [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-accent [&_h2]:mt-10 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-fg [&_h3]:mt-6 [&_h3]:font-semibold [&_h3]:text-fg [&_li]:pl-1 [&_strong]:text-fg [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5">
+        <p className="font-mono text-xs tracking-widest text-accent uppercase">Present Me</p>
+        <h1 className="mt-3 text-4xl font-extrabold tracking-[-0.03em] text-fg sm:text-5xl">
+          {title}
+        </h1>
+        {updated && <p className="mt-3 text-sm text-subtle">Last updated {updated}</p>}
+        {intro && <div className="mt-5 text-lg leading-relaxed text-muted">{intro}</div>}
+        <article className="mt-10 space-y-4 rounded-[2rem] bg-surface-1 p-6 leading-relaxed shadow-[0_0_0_1px_var(--line)] sm:p-10 [&_a]:text-accent [&_a]:underline [&_a]:underline-offset-2 [&_h2]:mt-10 [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-fg [&_h2:first-child]:mt-0 [&_h3]:mt-6 [&_h3]:font-semibold [&_h3]:text-fg [&_li]:pl-1 [&_strong]:text-fg [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ul]:marker:text-accent">
           {children}
         </article>
       </motion.main>
 
-      <SiteFooter className="relative border-t border-line px-5 py-8" />
+      <SiteFooter className="relative z-10 border-t border-line" />
     </div>
   );
 }

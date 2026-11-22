@@ -5,6 +5,7 @@ import { Backdrop, glass, stageShadow } from "../components/Backdrop";
 import { Maximize, Minimize } from "../components/icons";
 import { InkLayer } from "../components/InkLayer";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { BrandMark } from "../components/Brand";
 import { SlideRenderer } from "../components/SlideRenderer";
 import { api, ApiError } from "../lib/api";
 import { EASE_OUT, enter, spring, stagger } from "../lib/motion";
@@ -24,7 +25,13 @@ function Screen({ title, text }: { title: string; text?: string }) {
       animate="show"
       className="flex min-h-full flex-col items-center justify-center gap-3 px-6 text-center"
     >
-      <motion.h1 variants={enter} className="text-2xl font-semibold text-fg">
+      <motion.div variants={enter} className="mb-3">
+        <BrandMark className="size-14" />
+      </motion.div>
+      <motion.h1
+        variants={enter}
+        className="text-3xl font-extrabold tracking-tight text-fg sm:text-4xl"
+      >
         {title}
       </motion.h1>
       {text && (
@@ -36,7 +43,7 @@ function Screen({ title, text }: { title: string; text?: string }) {
       <motion.div variants={enter} className="mt-2">
         <button
           onClick={() => navigate("/")}
-          className="rounded-xl bg-surface-3 px-4 py-2 hover:bg-surface-4"
+          className="inline-flex h-11 items-center rounded-full bg-gradient-to-r from-brand-500 via-[#5b8cff] to-signal-500 px-6 font-semibold text-white shadow-[0_12px_28px_-12px_rgb(124_108_255/0.9)] hover:brightness-110"
         >
           Home
         </button>
@@ -172,8 +179,10 @@ function Viewer({ code }: { code: string }) {
   );
 
   const live = (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium">
-      <span className={`size-1.5 rounded-full ${s.connected ? "bg-red-500" : "bg-amber-400"}`} />
+    <span className="inline-flex h-10 items-center gap-1.5 rounded-full bg-rose-500/12 px-3 font-mono text-[11px] font-semibold tracking-wider text-rose-600 uppercase dark:text-rose-300">
+      <span
+        className={`size-1.5 rounded-full ${s.connected ? "animate-pulse bg-rose-500" : "bg-amber-400"}`}
+      />
       {s.connected ? "LIVE" : "Reconnecting"}
     </span>
   );
@@ -274,19 +283,22 @@ function Viewer({ code }: { code: string }) {
       )}
 
       {!fs && (
-        <header className="relative z-10 flex items-center gap-3 px-4 py-3 sm:px-6 phone-landscape:hidden">
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-semibold text-fg">{s.meta.title}</p>
-            <p className="text-xs text-muted">
-              Code <span className="font-mono tracking-wider text-fg-2">{code}</span>
+        <header
+          className={`relative z-10 mx-3 mt-3 flex items-center gap-2 rounded-full p-1.5 pr-2 sm:mx-6 sm:mt-4 phone-landscape:hidden ${glass}`}
+        >
+          <BrandMark className="size-9" />
+          <div className="min-w-0 flex-1 pl-1">
+            <p className="truncate font-display font-bold leading-tight text-fg">{s.meta.title}</p>
+            <p className="font-mono text-[10px] tracking-widest text-muted uppercase">
+              Code <span className="text-fg-2">{code}</span>
             </p>
           </div>
-          <ThemeToggle />
+          <ThemeToggle className="!rounded-full" />
           <button
             onClick={switchLayout}
             title={switchLabel}
             aria-label={switchLabel}
-            className="hidden size-10 items-center justify-center rounded-xl bg-surface-2 text-fg hover:bg-surface-4 sm:inline-flex"
+            className="hidden size-10 items-center justify-center rounded-full bg-surface-2 text-fg hover:bg-surface-4 sm:inline-flex"
           >
             {shapeIcon}
           </button>
@@ -295,7 +307,7 @@ function Viewer({ code }: { code: string }) {
             onClick={toggleFs}
             title="Full screen (F)"
             aria-label="Full screen"
-            className="hidden size-10 items-center justify-center rounded-xl bg-surface-2 text-fg hover:bg-surface-4 sm:inline-flex"
+            className="hidden size-10 items-center justify-center rounded-full bg-surface-2 text-fg hover:bg-surface-4 sm:inline-flex"
           >
             <Maximize />
           </button>
@@ -318,11 +330,14 @@ function Viewer({ code }: { code: string }) {
 
       {/* Footer progress (desktop/tablet). */}
       {!fs && slides.length > 0 && (
-        <footer className="relative z-10 hidden items-center gap-4 px-6 py-4 sm:flex phone-landscape:!hidden">
-          <span className="text-sm text-fg-2 tabular-nums">
-            Slide <span className="font-semibold text-fg">{cur + 1}</span> of {slides.length}
+        <footer
+          className={`relative z-10 mx-auto mb-4 hidden w-full max-w-xl items-center gap-4 rounded-full px-5 py-2.5 sm:flex phone-landscape:!hidden ${glass}`}
+        >
+          <span className="font-mono text-xs text-fg-2 tabular-nums">
+            <span className="font-semibold text-fg">{String(cur + 1).padStart(2, "0")}</span> /{" "}
+            {String(slides.length).padStart(2, "0")}
           </span>
-          <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface-3">
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-3">
             {/* Instant, like the slide change it reflects. */}
             <div
               className="h-full origin-left rounded-full bg-gradient-to-r from-brand-400 to-signal-400"
@@ -335,7 +350,7 @@ function Viewer({ code }: { code: string }) {
       {/* Phone portrait: info card under the slide. */}
       {!fs && (
         <section className="relative mt-4 space-y-4 px-4 pb-6 sm:hidden phone-landscape:hidden">
-          <div className={`space-y-3 rounded-2xl p-4 ${glass}`}>
+          <div className={`space-y-3 rounded-3xl p-4 ${glass}`}>
             <div className="flex items-center justify-between text-sm">
               <span className="text-fg-2 tabular-nums">
                 {slides.length ? (
@@ -358,13 +373,13 @@ function Viewer({ code }: { code: string }) {
           </div>
           <button
             onClick={toggleFs}
-            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-brand-500 font-medium text-white shadow-[0_12px_32px_-12px_oklch(0.58_0.2_280/0.9)]"
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-brand-500 via-[#5b8cff] to-signal-500 font-semibold text-white shadow-[0_12px_32px_-12px_rgb(124_108_255/0.9)]"
           >
             <Maximize /> Watch full screen
           </button>
           <button
             onClick={switchLayout}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-surface-2 font-medium text-fg hover:bg-surface-4"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-surface-2 font-medium text-fg hover:bg-surface-4"
           >
             {shapeIcon} {switchLabel}
           </button>

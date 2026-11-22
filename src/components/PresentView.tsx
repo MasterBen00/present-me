@@ -45,6 +45,7 @@ import {
 import { InkLayer } from "./InkLayer";
 import { SlideRenderer } from "./SlideRenderer";
 import { ThemeToggle } from "./ThemeToggle";
+import { BrandMark } from "./Brand";
 
 interface Props {
   code: string;
@@ -114,10 +115,12 @@ function LazyThumb({ children }: { children: React.ReactNode }) {
 
 // Phones get 48px targets and 24px icons; tablet/desktop keep the compact dock.
 const toolBtn =
-  "inline-flex size-12 items-center [&>svg]:size-6 sm:size-10 sm:[&>svg]:size-4 justify-center rounded-xl text-fg-2 hover:bg-surface-3 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent";
-const toolOn = "!bg-fg !text-page";
-const pill = "inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-xs";
-const label = "text-[11px] font-medium tracking-wider text-muted uppercase";
+  "inline-flex size-12 items-center [&>svg]:size-6 sm:size-10 sm:[&>svg]:size-4 justify-center rounded-full text-fg-2 hover:bg-surface-3 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent";
+const toolOn =
+  "!bg-gradient-to-br !from-brand-500 !to-signal-500 !text-white shadow-[0_8px_20px_-10px_rgb(124_108_255/0.9)]";
+const pill =
+  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[11px] text-fg-2";
+const label = "font-mono text-[10px] tracking-widest text-muted uppercase";
 
 /**
  * Presenter control screen.
@@ -475,18 +478,21 @@ export function PresentView({
       <Backdrop />
 
       {/* ── Top bar ─────────────────────────────────────────── */}
-      <header className="relative flex items-center gap-2 px-3 pt-3 sm:gap-3 sm:px-5">
+      <header
+        className={`relative z-10 mx-2 mt-2 flex items-center gap-1.5 rounded-full p-1.5 sm:mx-5 sm:mt-4 sm:gap-2 ${glass}`}
+      >
         <button onClick={onEdit} className={`${toolBtn} w-auto gap-1.5 px-3 text-sm sm:w-auto`}>
           <ArrowLeft />
           <span className="hidden sm:inline">Edit deck</span>
         </button>
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold text-fg">{meta.title}</p>
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <BrandMark className="hidden size-8 sm:inline-flex" />
+          <p className="truncate font-display font-bold text-fg">{meta.title}</p>
         </div>
-        <div className="hidden items-center gap-1.5 md:flex">
+        <div className="hidden items-center divide-x divide-line rounded-full bg-surface-2 py-0.5 shadow-[0_0_0_1px_var(--line)] md:flex">
           <span className={pill}>
             <span
-              className={`size-1.5 rounded-full ${connected ? "bg-emerald-400" : "bg-amber-400"}`}
+              className={`size-1.5 rounded-full ${connected ? "animate-pulse bg-rose-500" : "bg-amber-400"}`}
             />
             {connected ? "Live" : "Reconnecting"}
           </span>
@@ -499,7 +505,7 @@ export function PresentView({
               setStartedAt(Date.now());
               setNow(Date.now());
             }}
-            className={`${pill} hover:bg-surface-4`}
+            className={`${pill} rounded-none hover:text-fg`}
             title="Elapsed time (click to reset)"
           >
             <Clock className="size-3.5" />
@@ -519,7 +525,7 @@ export function PresentView({
         </button>
         <button
           onClick={askEnd}
-          className="inline-flex h-12 items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-base sm:h-10 sm:px-3.5 sm:text-sm font-medium text-white shadow-[0_8px_24px_-10px_rgba(225,29,72,0.8)] hover:bg-rose-500"
+          className="inline-flex h-12 items-center gap-1.5 rounded-full bg-rose-600 px-5 text-base font-semibold text-white shadow-[0_8px_24px_-10px_rgba(225,29,72,0.8)] hover:bg-rose-500 sm:h-10 sm:px-4 sm:text-sm"
         >
           <Stop className="size-4 sm:size-3.5" />
           End
@@ -605,7 +611,7 @@ export function PresentView({
 
           {/* Control dock (tablet/desktop). */}
           <div className="hidden justify-center sm:flex">
-            <div className={`flex items-center gap-1 rounded-2xl p-1.5 ${glass}`}>
+            <div className={`flex items-center gap-1 rounded-full p-1.5 ${glass}`}>
               <button
                 onClick={() => go(cur - 1)}
                 disabled={cur <= 0}
@@ -619,7 +625,7 @@ export function PresentView({
                 onClick={() => go(cur + 1)}
                 disabled={cur < 0 || cur >= slides.length - 1}
                 aria-label="Next slide"
-                className={`${toolBtn} bg-brand-500 text-white hover:bg-brand-400 disabled:bg-transparent`}
+                className={`${toolBtn} bg-gradient-to-br from-brand-500 to-signal-500 text-white hover:!bg-transparent hover:brightness-110 disabled:bg-none`}
               >
                 <ChevronRight className="size-5" />
               </button>
@@ -631,13 +637,13 @@ export function PresentView({
 
         {/* ── Rail ───────────────────────────────────────── */}
         <aside className="flex min-h-0 flex-col gap-4 max-lg:shrink-0 lg:w-80 lg:shrink-0">
-          <section className={`hidden rounded-2xl p-3 lg:block ${glass}`}>
+          <section className={`hidden rounded-3xl p-3 lg:block ${glass}`}>
             <p className={`${label} mb-2 px-1`}>Up next</p>
             <button
               onClick={() => go(cur + 1)}
               disabled={!next}
               data-theme="dark"
-              className={`mx-auto block overflow-hidden rounded-xl bg-black shadow-[0_0_0_1px_var(--line)] hover:shadow-[0_0_0_2px_rgb(129,140,248)] disabled:cursor-default disabled:hover:shadow-[0_0_0_1px_var(--line)] ${
+              className={`mx-auto block overflow-hidden rounded-xl bg-black shadow-[0_0_0_1px_var(--line)] hover:shadow-[0_0_0_2px_var(--color-brand-400)] disabled:cursor-default disabled:hover:shadow-[0_0_0_1px_var(--line)] ${
                 portrait ? "aspect-[9/16] w-28" : "aspect-video w-full"
               }`}
               aria-label="Go to next slide"
@@ -653,7 +659,7 @@ export function PresentView({
           </section>
 
           <section
-            className={`flex min-h-0 flex-col rounded-2xl p-3 max-lg:shrink-0 lg:flex-1 ${glass}`}
+            className={`flex min-h-0 flex-col rounded-3xl p-3 max-lg:shrink-0 lg:flex-1 ${glass}`}
           >
             <p className={`${label} mb-2 px-1`}>Slides</p>
             <div
@@ -667,10 +673,10 @@ export function PresentView({
                   onClick={() => go(i)}
                   aria-current={i === cur ? "true" : undefined}
                   aria-label={`Slide ${i + 1}: ${s.item.name}`}
-                  className={`flex shrink-0 items-center gap-3 rounded-xl p-1.5 text-left lg:w-full ${
+                  className={`flex shrink-0 items-center gap-3 rounded-2xl p-1.5 text-left lg:w-full ${
                     i === cur
-                      ? "bg-brand-500/20 shadow-[0_0_0_1px_rgb(129,140,248)]"
-                      : "hover:bg-surface-1"
+                      ? "bg-gradient-to-r from-brand-500/20 to-signal-500/10 shadow-[0_0_0_1.5px_var(--color-brand-400)]"
+                      : "hover:bg-surface-2"
                   }`}
                 >
                   <span
@@ -700,7 +706,7 @@ export function PresentView({
             </div>
           </section>
 
-          <section className={`flex items-center gap-4 rounded-2xl p-4 ${glass}`}>
+          <section className={`flex items-center gap-4 rounded-3xl p-4 ${glass}`}>
             {qr && (
               <img
                 src={qr}
@@ -710,8 +716,15 @@ export function PresentView({
             )}
             <div className="min-w-0 flex-1">
               <p className={label}>Join at code</p>
-              <p className="mt-0.5 font-mono text-2xl font-semibold tracking-[0.18em] text-fg">
-                {code}
+              <p className="mt-1.5 flex gap-1" aria-label={`Code ${code}`}>
+                {code.split("").map((ch, i) => (
+                  <span
+                    key={i}
+                    className="flex h-9 w-7 items-center justify-center rounded-lg bg-surface-2 font-mono text-lg font-bold text-fg shadow-[0_0_0_1px_var(--line-2)]"
+                  >
+                    {ch}
+                  </span>
+                ))}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <CopyButton text={viewerLink} label="Link" />
@@ -767,7 +780,7 @@ export function PresentView({
             onClick={() => go(cur - 1)}
             disabled={cur <= 0}
             aria-label="Previous slide"
-            className="flex h-18 items-center justify-center gap-1 rounded-2xl bg-surface-2 text-lg font-semibold active:scale-[0.97] active:bg-surface-3 disabled:opacity-30"
+            className="flex h-18 items-center justify-center gap-1 rounded-3xl bg-surface-2 text-lg font-semibold active:scale-[0.97] active:bg-surface-3 disabled:opacity-30"
           >
             <ChevronLeft className="size-7" /> Prev
           </button>
@@ -776,7 +789,7 @@ export function PresentView({
             onClick={() => go(cur + 1)}
             disabled={cur < 0 || cur >= slides.length - 1}
             aria-label="Next slide"
-            className="flex h-18 items-center justify-center gap-1 rounded-2xl bg-brand-500 text-lg font-semibold text-white shadow-[0_12px_32px_-12px_oklch(0.58_0.2_280/0.9)] active:scale-[0.97] active:bg-brand-600 disabled:opacity-30"
+            className="flex h-18 items-center justify-center gap-1 rounded-3xl bg-gradient-to-r from-brand-500 via-[#5b8cff] to-signal-500 text-lg font-semibold text-white shadow-[0_12px_32px_-12px_rgb(124_108_255/0.9)] active:scale-[0.97] disabled:opacity-30"
           >
             Next <ChevronRight className="size-7" />
           </button>

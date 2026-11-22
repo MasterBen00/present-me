@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { glass } from "./Backdrop";
 import { CodeIcon, Globe, YouTube } from "./icons";
 
 type Tab = "youtube" | "embed" | "html";
@@ -11,9 +10,9 @@ const TABS: { id: Tab; label: string; Icon: typeof YouTube; tint: string }[] = [
 ];
 
 const field =
-  "w-full min-w-0 rounded-xl border border-line-2 bg-field px-3 py-2 text-fg placeholder:text-subtle outline-none transition-colors duration-150 focus:border-brand-400";
+  "w-full min-w-0 rounded-2xl border border-line-2 bg-field px-4 py-2.5 text-fg placeholder:text-subtle outline-none transition-colors duration-150 focus:border-brand-400";
 const addBtn =
-  "shrink-0 rounded-xl bg-gradient-to-r from-brand-500 via-[#5b8cff] to-signal-500 px-4 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:bg-none disabled:bg-surface-3 disabled:text-subtle";
+  "shrink-0 rounded-2xl bg-gradient-to-r from-brand-500 via-[#5b8cff] to-signal-500 px-4 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:bg-none disabled:bg-surface-3 disabled:text-subtle";
 
 /** Adds link- and code-based slides: YouTube, an embedded website, or pasted HTML. */
 export function AddContentCard({
@@ -39,9 +38,16 @@ export function AddContentCard({
   };
 
   return (
-    <div className={`rounded-2xl p-3 ${glass}`}>
+    <div className="rounded-[2rem] bg-surface-1 p-4 shadow-[0_0_0_1px_var(--line-2)] sm:p-5">
+      <p className="mb-3 px-1 font-mono text-[10px] tracking-widest text-muted uppercase">
+        Or add from a link
+      </p>
       {/* Tab switch is instant: it's a mode change, not an event. */}
-      <div role="tablist" aria-label="Add content" className="mb-3 flex gap-1">
+      <div
+        role="tablist"
+        aria-label="Add content"
+        className="mb-4 grid grid-cols-3 gap-1 rounded-full bg-surface-2 p-1 sm:inline-grid"
+      >
         {TABS.map(({ id, label, Icon, tint }) => (
           <button
             key={id}
@@ -49,10 +55,10 @@ export function AddContentCard({
             type="button"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-full px-2 py-1.5 text-xs whitespace-nowrap sm:px-3.5 sm:text-sm ${
               tab === id
-                ? "bg-surface-3 font-medium text-fg"
-                : "text-muted hover:bg-surface-2 hover:text-fg"
+                ? "bg-elevated font-medium text-fg shadow-[0_0_0_1px_var(--line-2),0_4px_12px_-6px_var(--shadow)]"
+                : "text-muted hover:text-fg"
             }`}
           >
             <Icon className={`size-4 ${tint}`} />

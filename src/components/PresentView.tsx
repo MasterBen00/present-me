@@ -1,3 +1,4 @@
+import { AnimatePresence } from "motion/react";
 import QRCode from "qrcode";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -11,8 +12,12 @@ import {
   type InkStroke,
   type InkTool,
   type LiveState,
+  type Poll,
+  type QaState,
   type SessionMeta,
 } from "../../shared/protocol";
+import type { Notice } from "../lib/useSession";
+import { AudiencePanel, type AudienceTab } from "./AudiencePanel";
 import { flatten, slideIndex } from "../lib/slides";
 import { useStageZoom } from "../lib/useStageZoom";
 import type { Slide } from "../lib/slides";
@@ -21,12 +26,14 @@ import { ConfirmDialog, type ConfirmOptions } from "./ConfirmDialog";
 import { CopyButton } from "./CopyButton";
 import {
   ArrowLeft,
+  BarChart,
   ChevronLeft,
   ChevronRight,
   Clock,
   Eraser,
   Highlighter,
   Maximize,
+  MessageCircle,
   Minimize,
   Pen,
   Pointer,
@@ -61,6 +68,10 @@ interface Props {
   onEnd: () => void;
   onDelete: () => void;
   onPdfPages: (itemId: string, pages: number) => void;
+  polls: Poll[];
+  activePollId: string | null;
+  qa: QaState;
+  notice: Notice | null;
 }
 
 type Tool = "none" | "pointer" | InkTool;
@@ -141,6 +152,10 @@ export function PresentView({
   onEnd,
   onDelete,
   onPdfPages,
+  polls,
+  activePollId,
+  qa,
+  notice,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -154,6 +169,10 @@ export function PresentView({
   const [fs, setFs] = useState(false);
   const [qr, setQr] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<(ConfirmOptions & { run: () => void }) | null>(null);
+  const [panel, setPanel] = useState<AudienceTab | null>(null);
+  const pollLive = polls.some((p) => p.status === "live");
+  const openQuestions = qa.questions.filter((q) => !q.answered && !q.hidden).length;
+  const togglePanel = useCallback((t: AudienceTab) => setPanel((p) => (p === t ? null : t)), []);
   const lastPtr = useRef(0);
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -273,6 +292,12 @@ export function PresentView({
         case "f":
           toggleFs();
           break;
+        case "v":
+          togglePanel("polls");
+          break;
+        case "q":
+          togglePanel("qa");
+          break;
         case "p":
           pickTool("pointer");
           break;
@@ -312,6 +337,7 @@ export function PresentView({
           break;
         case "Escape":
           if (tool !== "none") pickTool(tool);
+          else setPanel(null);
           break;
         default:
           if (drawing && /^[1-5]$/.test(k)) setColor(INK_COLORS[Number(k) - 1]);
@@ -332,6 +358,7 @@ export function PresentView({
     drawing,
     zoomBy,
     resetZoom,
+    togglePanel,
   ]);
 
   const onStageMove = (e: React.PointerEvent) => {
@@ -512,6 +539,30 @@ export function PresentView({
             <span className="font-mono tabular-nums">{fmtTime(elapsed)}</span>
           </button>
         </div>
+        <button
+          onClick={() => togglePanel("polls")}
+          aria-pressed={panel === "polls"}
+          title="Polls (V)"
+          className={`${toolBtn} relative ${panel === "polls" ? toolOn : ""}`}
+        >
+          <BarChart />
+          {pollLive && (
+            <span className="absolute top-2 right-2 size-2 animate-pulse rounded-full bg-rose-500 ring-2 ring-[var(--page)] sm:top-1.5 sm:right-1.5" />
+          )}
+        </button>
+        <button
+          onClick={() => togglePanel("qa")}
+          aria-pressed={panel === "qa"}
+          title="Audience Q&A (Q)"
+          className={`${toolBtn} relative ${panel === "qa" ? toolOn : ""}`}
+        >
+          <MessageCircle />
+          {openQuestions > 0 && (
+            <span className="absolute top-0.5 right-0 min-w-4 rounded-full bg-brand-500 px-1 font-mono text-[10px] leading-4 text-white tabular-nums sm:-top-0.5 sm:-right-0.5">
+              {openQuestions > 99 ? "99+" : openQuestions}
+            </span>
+          )}
+        </button>
         <ThemeToggle className="max-sm:hidden" />
         <button onClick={toggleFs} title="Full screen (F)" className={`${toolBtn} max-sm:hidden`}>
           {fs ? <Minimize /> : <Maximize />}
@@ -766,6 +817,12 @@ export function PresentView({
             <span>
               <Kbd>C</Kbd> clear
             </span>
+            <span>
+              <Kbd>V</Kbd> polls
+            </span>
+            <span>
+              <Kbd>Q</Kbd> Q&amp;A
+            </span>
           </p>
         </aside>
       </div>
@@ -795,6 +852,22 @@ export function PresentView({
           </button>
         </div>
       </footer>
+
+      <AnimatePresence>
+        {panel && (
+          <AudiencePanel
+            key="audience"
+            tab={panel}
+            setTab={setPanel}
+            onClose={() => setPanel(null)}
+            polls={polls}
+            activePollId={activePollId}
+            qa={qa}
+            notice={notice}
+            send={send}
+          />
+        )}
+      </AnimatePresence>
 
       <ConfirmDialog
         open={!!confirm}

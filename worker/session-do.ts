@@ -4,22 +4,41 @@ import {
   INK_LIMITS,
   INK_TOOLS,
   MAX_ITEMS,
+  POLL_LIMITS,
+  QA_LIMITS,
+  VIEWER_ID_RE,
   WS_PROTOCOL,
   orientationOf,
+  type AudienceMessage,
   type ClientMessage,
   type DeckItem,
   type InkOp,
   type InkPoint,
   type InkStroke,
   type LiveState,
+  type Poll,
+  type PresenterMessage,
+  type Question,
   type ServerMessage,
   type SessionMeta,
   type UpdateSessionRequest,
+  type ViewerMine,
 } from "../shared/protocol";
+import { checkAskRate, cleanPollInput, cleanText, publicPoll, visibleQuestions } from "./audience";
 import type { Env } from "./env";
 import { itemKey, purgePrefix } from "./r2";
 
 type Role = "presenter" | "viewer";
+
+/** Kept on each socket (survives hibernation). */
+interface Attachment {
+  /** Viewer id: one poll vote and one upvote per question each. */
+  voter: string;
+  /** Recent question submit times, for rate limiting. */
+  asks: number[];
+}
+
+const newId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12);
 
 export type MetaResult =
   | { status: "ok"; meta: SessionMeta }
@@ -49,6 +68,23 @@ export class Session extends DurableObject<Env> {
   private ink: InkStroke[] = [];
   private inkSave: ReturnType<typeof setTimeout> | null = null;
 
+  // Polls and Q&A. Stored under "polls", "activePoll", "qa", "questions", and per poll /
+  // question voter lists under "pv:<pollId>" and "qv:<questionId>".
+  private polls: Poll[] = [];
+  /** The poll on viewers' screens. */
+  private activePollId: string | null = null;
+  /** pollId -> voter -> option index. */
+  private pollVoters = new Map<string, Map<string, number>>();
+  private qaEnabled = true;
+  private highlightId: string | null = null;
+  private questions: Question[] = [];
+  /** questionId -> voters who upvoted it. */
+  private qVoters = new Map<string, Set<string>>();
+  /** Storage keys waiting to be written (writes are batched). */
+  private dirty = new Set<string>();
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private voteTimer: ReturnType<typeof setTimeout> | null = null;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     void ctx.blockConcurrencyWhile(async () => {
@@ -57,6 +93,16 @@ export class Session extends DurableObject<Env> {
       this.state = (await ctx.storage.get<LiveState>("state")) ?? initialState();
       this.state.pointer = null;
       this.ink = (await ctx.storage.get<InkStroke[]>("ink")) ?? [];
+      this.polls = (await ctx.storage.get<Poll[]>("polls")) ?? [];
+      this.activePollId = (await ctx.storage.get<string | null>("activePoll")) ?? null;
+      const qa = await ctx.storage.get<{ enabled: boolean; highlightId: string | null }>("qa");
+      this.qaEnabled = qa?.enabled ?? true;
+      this.highlightId = qa?.highlightId ?? null;
+      this.questions = (await ctx.storage.get<Question[]>("questions")) ?? [];
+      for (const [k, v] of await ctx.storage.list<Record<string, number>>({ prefix: "pv:" }))
+        this.pollVoters.set(k.slice(3), new Map(Object.entries(v)));
+      for (const [k, v] of await ctx.storage.list<string[]>({ prefix: "qv:" }))
+        this.qVoters.set(k.slice(3), new Set(v));
     });
   }
 
@@ -185,10 +231,14 @@ export class Session extends DurableObject<Env> {
     if (result.status !== "ok") return new Response("Session not found", { status: 404 });
 
     const role: Role = request.headers.get("X-Role") === "presenter" ? "presenter" : "viewer";
+    const vid = new URL(request.url).searchParams.get("vid");
+    const voter = vid && VIEWER_ID_RE.test(vid) ? vid : `anon-${crypto.randomUUID()}`;
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
     this.ctx.acceptWebSocket(server, [role]);
+    server.serializeAttachment({ voter, asks: [] } satisfies Attachment);
 
+    const presenter = role === "presenter";
     this.send(server, {
       t: "hello",
       role,
@@ -197,6 +247,14 @@ export class Session extends DurableObject<Env> {
       ink: this.ink,
       viewers: this.viewerCount(),
       now: Date.now(),
+      ...(presenter
+        ? { polls: this.polls, activePollId: this.activePollId }
+        : { poll: publicPoll(this.activePoll()), mine: this.mine(voter) }),
+      qa: {
+        enabled: this.qaEnabled,
+        highlightId: this.highlightId,
+        questions: presenter ? this.questions : visibleQuestions(this.questions),
+      },
     });
     this.broadcastViewers();
 
@@ -215,12 +273,22 @@ export class Session extends DurableObject<Env> {
     } catch {
       return;
     }
+    if (!msg || typeof msg !== "object" || typeof msg.t !== "string") return;
     if (msg.t === "ping") {
       this.send(ws, { t: "pong", at: Number(msg.at) || 0, now: Date.now() });
       return;
     }
+    if (!this.meta) return;
+    if (msg.t === "poll:vote" || msg.t === "qa:ask" || msg.t === "qa:upvote") {
+      if (!this.meta.ended) this.onAudience(ws, msg);
+      return;
+    }
     // Only presenters can drive the session.
-    if (!this.ctx.getTags(ws).includes("presenter") || !this.meta) return;
+    if (!this.ctx.getTags(ws).includes("presenter")) return;
+    if (msg.t.startsWith("poll:") || msg.t.startsWith("qa:")) {
+      this.onPresenterAudience(ws, msg);
+      return;
+    }
 
     switch (msg.t) {
       case "goto": {
@@ -314,10 +382,21 @@ export class Session extends DurableObject<Env> {
   }
 
   private async purge(): Promise<void> {
-    // Drop ink and any pending save so it can't rewrite storage after the purge.
+    // Drop ink, polls, Q&A and any pending save so it can't rewrite storage after the purge.
     if (this.inkSave) clearTimeout(this.inkSave);
     this.inkSave = null;
     this.ink = [];
+    if (this.flushTimer) clearTimeout(this.flushTimer);
+    if (this.voteTimer) clearTimeout(this.voteTimer);
+    this.flushTimer = this.voteTimer = null;
+    this.dirty.clear();
+    this.polls = [];
+    this.activePollId = null;
+    this.pollVoters.clear();
+    this.questions = [];
+    this.qVoters.clear();
+    this.highlightId = null;
+    this.qaEnabled = true;
     const code = this.meta?.code;
     this.broadcast({ t: "ended", deleted: true });
     for (const ws of this.ctx.getWebSockets()) {
@@ -334,6 +413,274 @@ export class Session extends DurableObject<Env> {
     this.meta = null;
     this.tombstone = true;
     this.state = initialState();
+  }
+
+  // ---------- polls and Q&A ----------
+
+  /** Votes, questions and upvotes: allowed from any connection, once per viewer id. */
+  private onAudience(ws: WebSocket, msg: AudienceMessage): void {
+    const att = ws.deserializeAttachment() as Attachment | null;
+    if (!att) return;
+    switch (msg.t) {
+      case "poll:vote": {
+        const poll = this.activePoll();
+        if (!poll || poll.id !== msg.id || poll.status !== "live")
+          return this.notice(ws, false, "This poll is closed");
+        const option = Math.trunc(Number(msg.option));
+        if (!Number.isFinite(option) || option < 0 || option >= poll.options.length) return;
+        let voters = this.pollVoters.get(poll.id);
+        if (!voters) this.pollVoters.set(poll.id, (voters = new Map()));
+        if (voters.has(att.voter)) {
+          this.send(ws, { t: "mine", mine: this.mine(att.voter) });
+          return this.notice(ws, false, "You already voted");
+        }
+        voters.set(att.voter, option);
+        poll.votes[option] = (poll.votes[option] ?? 0) + 1;
+        this.markDirty("polls", `pv:${poll.id}`);
+        this.send(ws, { t: "mine", mine: this.mine(att.voter) });
+        this.scheduleVoteBroadcast();
+        return;
+      }
+      case "qa:ask": {
+        if (!this.qaEnabled) return this.notice(ws, false, "Q&A is off right now");
+        const text = cleanText(msg.text, QA_LIMITS.text);
+        if (!text) return this.notice(ws, false, "Write a question first");
+        if (this.questions.length >= QA_LIMITS.questions)
+          return this.notice(ws, false, "This session has reached its question limit");
+        const rate = checkAskRate(att.asks, Date.now());
+        if (!rate.ok)
+          return this.notice(ws, false, `Slow down a little. Try again in ${rate.wait}s`);
+        ws.serializeAttachment({ ...att, asks: rate.recent } satisfies Attachment);
+        const question: Question = {
+          id: newId(),
+          text,
+          name: cleanText(msg.name, QA_LIMITS.name),
+          votes: 0,
+          createdAt: Date.now(),
+          answered: false,
+          hidden: false,
+        };
+        this.questions.push(question);
+        this.markDirty("questions");
+        this.broadcast({ t: "question", question });
+        return this.notice(ws, true, "Question sent");
+      }
+      case "qa:upvote": {
+        if (!this.qaEnabled) return this.notice(ws, false, "Q&A is off right now");
+        const q = this.questions.find((x) => x.id === msg.id);
+        if (!q || q.hidden) return;
+        let voters = this.qVoters.get(q.id);
+        if (!voters) this.qVoters.set(q.id, (voters = new Set()));
+        const on = Boolean(msg.on);
+        if (on === voters.has(att.voter)) return;
+        if (on) voters.add(att.voter);
+        else voters.delete(att.voter);
+        q.votes = voters.size;
+        this.markDirty("questions", `qv:${q.id}`);
+        this.send(ws, { t: "mine", mine: this.mine(att.voter) });
+        this.broadcast({ t: "question", question: q });
+        return;
+      }
+    }
+  }
+
+  private onPresenterAudience(ws: WebSocket, msg: PresenterMessage): void {
+    switch (msg.t) {
+      case "poll:create": {
+        if (this.polls.length >= POLL_LIMITS.polls)
+          return this.notice(ws, false, `A session can hold at most ${POLL_LIMITS.polls} polls`);
+        const input = cleanPollInput(msg);
+        if ("error" in input) return this.notice(ws, false, input.error);
+        const poll: Poll = {
+          id: newId(),
+          ...input,
+          votes: input.options.map(() => 0),
+          status: "draft",
+          showResults: false,
+          createdAt: Date.now(),
+        };
+        this.polls.push(poll);
+        if (msg.launch) this.launchPoll(poll);
+        return this.pollsChanged();
+      }
+      case "poll:edit": {
+        const poll = this.findPoll(msg.id);
+        if (!poll) return;
+        if (poll.status !== "draft") return this.notice(ws, false, "Only drafts can be edited");
+        const input = cleanPollInput(msg);
+        if ("error" in input) return this.notice(ws, false, input.error);
+        Object.assign(poll, input, { votes: input.options.map(() => 0) });
+        return this.pollsChanged();
+      }
+      case "poll:delete": {
+        const idx = this.polls.findIndex((p) => p.id === msg.id);
+        if (idx < 0) return;
+        this.polls.splice(idx, 1);
+        this.pollVoters.delete(msg.id);
+        this.dirty.delete(`pv:${msg.id}`);
+        void this.ctx.storage.delete(`pv:${msg.id}`);
+        if (this.activePollId === msg.id) this.activePollId = null;
+        return this.pollsChanged();
+      }
+      case "poll:launch": {
+        const poll = this.findPoll(msg.id);
+        if (!poll) return;
+        this.launchPoll(poll);
+        return this.pollsChanged();
+      }
+      case "poll:close": {
+        const poll = this.findPoll(msg.id);
+        if (!poll || poll.status !== "live") return;
+        poll.status = "closed";
+        return this.pollsChanged();
+      }
+      case "poll:results": {
+        const poll = this.findPoll(msg.id);
+        if (!poll) return;
+        poll.showResults = Boolean(msg.show);
+        return this.pollsChanged();
+      }
+      case "poll:dismiss": {
+        const poll = this.activePoll();
+        if (poll?.status === "live") poll.status = "closed";
+        this.activePollId = null;
+        return this.pollsChanged();
+      }
+      case "qa:toggle":
+        this.qaEnabled = Boolean(msg.enabled);
+        return this.qaStateChanged();
+      case "qa:mark": {
+        const q = this.questions.find((x) => x.id === msg.id);
+        if (!q) return;
+        if (typeof msg.answered === "boolean") q.answered = msg.answered;
+        if (typeof msg.hidden === "boolean") q.hidden = msg.hidden;
+        this.markDirty("questions");
+        this.questionChanged(q);
+        if (q.hidden && this.highlightId === q.id) {
+          this.highlightId = null;
+          this.qaStateChanged();
+        }
+        return;
+      }
+      case "qa:highlight": {
+        const q = msg.id ? this.questions.find((x) => x.id === msg.id) : null;
+        if (msg.id && !q) return;
+        if (q?.hidden) {
+          q.hidden = false;
+          this.markDirty("questions");
+          this.questionChanged(q);
+        }
+        this.highlightId = q ? q.id : null;
+        return this.qaStateChanged();
+      }
+    }
+  }
+
+  private findPoll(id: unknown): Poll | undefined {
+    return this.polls.find((p) => p.id === id);
+  }
+
+  private activePoll(): Poll | undefined {
+    return this.activePollId ? this.findPoll(this.activePollId) : undefined;
+  }
+
+  /** Puts a poll on viewers' screens and opens voting. One poll is live at a time. */
+  private launchPoll(poll: Poll): void {
+    for (const p of this.polls) if (p !== poll && p.status === "live") p.status = "closed";
+    poll.status = "live";
+    this.activePollId = poll.id;
+  }
+
+  /** What one viewer already did. */
+  private mine(voter: string): ViewerMine {
+    const votes: Record<string, number> = {};
+    for (const [pollId, voters] of this.pollVoters) {
+      const v = voters.get(voter);
+      if (v !== undefined) votes[pollId] = v;
+    }
+    const upvoted: string[] = [];
+    for (const [qid, voters] of this.qVoters) if (voters.has(voter)) upvoted.push(qid);
+    return { votes, upvoted };
+  }
+
+  /** Saves polls and tells everyone: presenters get every poll, viewers the one on screen. */
+  private pollsChanged(): void {
+    this.markDirty("polls", "activePoll");
+    if (this.voteTimer) clearTimeout(this.voteTimer);
+    this.voteTimer = null;
+    this.toRole("presenter", { t: "polls", polls: this.polls, activePollId: this.activePollId });
+    this.toRole("viewer", { t: "poll", poll: publicPoll(this.activePoll()) });
+  }
+
+  /** Votes can arrive in bursts: counts go out at most every 250ms. */
+  private scheduleVoteBroadcast(): void {
+    if (this.voteTimer) return;
+    this.voteTimer = setTimeout(() => {
+      this.voteTimer = null;
+      this.toRole("presenter", { t: "polls", polls: this.polls, activePollId: this.activePollId });
+      const active = this.activePoll();
+      if (active?.showResults) this.toRole("viewer", { t: "poll", poll: publicPoll(active) });
+    }, 250);
+  }
+
+  private qaStateChanged(): void {
+    this.markDirty("qa");
+    this.broadcast({ t: "qa:state", enabled: this.qaEnabled, highlightId: this.highlightId });
+  }
+
+  /** Presenters see every question; viewers lose hidden ones and get them back when unhidden. */
+  private questionChanged(q: Question): void {
+    this.toRole("presenter", { t: "question", question: q });
+    this.toRole(
+      "viewer",
+      q.hidden ? { t: "question:remove", id: q.id } : { t: "question", question: q },
+    );
+  }
+
+  private notice(ws: WebSocket, ok: boolean, text: string): void {
+    this.send(ws, { t: "notice", ok, text });
+  }
+
+  /** Batches poll and Q&A writes (votes and upvotes can be frequent). */
+  private markDirty(...keys: string[]): void {
+    for (const k of keys) this.dirty.add(k);
+    if (this.flushTimer) return;
+    this.flushTimer = setTimeout(() => void this.flush(), 300);
+  }
+
+  private async flush(): Promise<void> {
+    this.flushTimer = null;
+    if (!this.meta || !this.dirty.size) return;
+    const entries: [string, unknown][] = [];
+    for (const k of this.dirty) {
+      if (k === "polls") entries.push([k, this.polls]);
+      else if (k === "activePoll") entries.push([k, this.activePollId]);
+      else if (k === "questions") entries.push([k, this.questions]);
+      else if (k === "qa")
+        entries.push([k, { enabled: this.qaEnabled, highlightId: this.highlightId }]);
+      else if (k.startsWith("pv:")) {
+        const voters = this.pollVoters.get(k.slice(3));
+        if (voters) entries.push([k, Object.fromEntries(voters)]);
+      } else if (k.startsWith("qv:")) {
+        const voters = this.qVoters.get(k.slice(3));
+        if (voters) entries.push([k, [...voters]]);
+      }
+    }
+    this.dirty.clear();
+    // put() takes at most 128 keys at once.
+    for (let i = 0; i < entries.length; i += 128)
+      await this.ctx.storage.put(Object.fromEntries(entries.slice(i, i + 128)));
+  }
+
+  private toRole(role: Role, msg: ServerMessage): void {
+    const data = JSON.stringify(msg);
+    for (const ws of this.ctx.getWebSockets(role)) {
+      try {
+        ws.send(data);
+      } catch {
+        // socket closing
+      }
+    }
   }
 
   /** Validates and applies an ink op. Returns the sanitized op to relay, or null to drop it. */

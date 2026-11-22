@@ -7,6 +7,13 @@ import { InkLayer } from "../components/InkLayer";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { BrandMark } from "../components/Brand";
 import { SlideRenderer } from "../components/SlideRenderer";
+import {
+  HighlightedQuestion,
+  NoticeToast,
+  QaButton,
+  QaSheet,
+  ViewerPoll,
+} from "../components/ViewerAudience";
 import { api, ApiError } from "../lib/api";
 import { EASE_OUT, enter, spring, stagger } from "../lib/motion";
 import { navigate } from "../lib/nav";
@@ -105,6 +112,8 @@ function Viewer({ code }: { code: string }) {
   // This viewer's own layout choice; null follows the presenter's setting.
   const [layout, setLayout] = useState<Orientation | null>(null);
   const [awake, setAwake] = useState(true);
+  const [qaOpen, setQaOpen] = useState(false);
+  const closeQa = useCallback(() => setQaOpen(false), []);
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // In full screen the controls fade out after a few idle seconds.
@@ -131,6 +140,8 @@ function Viewer({ code }: { code: string }) {
   useEffect(() => {
     const on = () => setNativeFs(!!document.fullscreenElement);
     const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable) return;
       if ((e.key === "f" || e.key === "F") && !e.metaKey && !e.ctrlKey) toggleFs();
       // The browser handles Escape itself in real full screen.
       if (e.key === "Escape") setPageFs(false);
@@ -258,7 +269,8 @@ function Viewer({ code }: { code: string }) {
       onPointerMove={fs ? wake : undefined}
       onPointerDown={fs ? wake : undefined}
       className={`relative flex h-full flex-col overflow-hidden text-fg-2 ${
-        fs ? "bg-black" : "bg-page phone-landscape:bg-black"
+        // Phones in portrait scroll when the cards under the slide don't fit (short screens).
+        fs ? "bg-black" : "bg-page max-sm:overflow-y-auto phone-landscape:bg-black"
       } ${hideChrome ? "cursor-none" : ""}`}
     >
       {!fs && (
@@ -293,6 +305,11 @@ function Viewer({ code }: { code: string }) {
               Code <span className="text-fg-2">{code}</span>
             </p>
           </div>
+          <QaButton
+            qa={s.qa}
+            onClick={() => setQaOpen(true)}
+            className="hidden h-10 items-center gap-1.5 rounded-full bg-surface-2 px-3.5 text-sm font-medium text-fg hover:bg-surface-4 sm:inline-flex"
+          />
           <ThemeToggle className="!rounded-full" />
           <button
             onClick={switchLayout}
@@ -347,9 +364,24 @@ function Viewer({ code }: { code: string }) {
         </footer>
       )}
 
+      {/* Highlighted question: over the screen on larger screens and in full screen. */}
+      <div
+        className={`pointer-events-none absolute inset-x-0 z-20 justify-center px-4 sm:px-6 ${
+          fs ? "top-4 flex" : "top-20 hidden sm:flex phone-landscape:top-3"
+        }`}
+      >
+        <HighlightedQuestion qa={s.qa} className="pointer-events-auto w-full max-w-xl" />
+      </div>
+
       {/* Phone portrait: info card under the slide. */}
       {!fs && (
         <section className="relative mt-4 space-y-4 px-4 pb-6 sm:hidden phone-landscape:hidden">
+          <HighlightedQuestion qa={s.qa} />
+          <QaButton
+            qa={s.qa}
+            onClick={() => setQaOpen(true)}
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-surface-2 font-semibold text-fg shadow-[0_0_0_1px_var(--line-2)] hover:bg-surface-4"
+          />
           <div className={`space-y-3 rounded-3xl p-4 ${glass}`}>
             <div className="flex items-center justify-between text-sm">
               <span className="text-fg-2 tabular-nums">
@@ -390,6 +422,18 @@ function Viewer({ code }: { code: string }) {
           )}
         </section>
       )}
+
+      <ViewerPoll poll={s.poll} mine={s.mine} setMine={s.setMine} send={s.send} />
+      <QaSheet
+        open={qaOpen}
+        onClose={closeQa}
+        qa={s.qa}
+        mine={s.mine}
+        setMine={s.setMine}
+        send={s.send}
+        notice={s.notice}
+      />
+      <NoticeToast notice={s.notice} />
 
       {/* Connection notice. */}
       <AnimatePresence>

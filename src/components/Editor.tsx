@@ -4,7 +4,9 @@ import QRCode from "qrcode";
 import { LIMITS } from "../../shared/protocol";
 import { orientationOf } from "../../shared/protocol";
 import type {
+  ClientMessage,
   DeckItem,
+  Poll,
   FileItemType,
   ItemType,
   Orientation,
@@ -18,6 +20,7 @@ import { navigate } from "../lib/nav";
 import { Backdrop } from "./Backdrop";
 import { CopyButton } from "./CopyButton";
 import { AddContentCard } from "./AddContentCard";
+import { EditorPolls } from "./EditorPolls";
 import { ChevronLeft, ChevronRight, Clock, Lock, Play, Trash, Upload, X } from "./icons";
 import { SlideRenderer } from "./SlideRenderer";
 import { Switch } from "./Switch";
@@ -65,9 +68,12 @@ interface Props {
   meta: SessionMeta;
   setMeta: (m: SessionMeta) => void;
   onPresent: () => void;
+  polls: Poll[];
+  send: (m: ClientMessage) => void;
+  connected: boolean;
 }
 
-export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
+export function Editor({ code, token, meta, setMeta, onPresent, polls, send, connected }: Props) {
   const [uploads, setUploads] = useState<Record<string, UploadState>>({});
   const [errors, setErrors] = useState<string[]>([]);
   const [drag, setDrag] = useState(false);
@@ -553,6 +559,8 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
               </ul>
             )}
           </div>
+
+          <EditorPolls polls={polls} send={send} connected={connected} />
         </section>
 
         {/* ── Sidebar ──────────────────────────────────────── */}

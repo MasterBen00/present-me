@@ -23,3 +23,21 @@ export function clearToken(code: string) {
     /* ignore */
   }
 }
+
+/** Random id that marks this browser as one viewer, so a poll vote and upvotes count once. */
+let viewerId: string | null = null;
+export function getViewerId(): string {
+  return (viewerId ??= loadViewerId());
+}
+function loadViewerId(): string {
+  const k = "pm:viewer";
+  try {
+    const saved = localStorage.getItem(k);
+    if (saved && /^[A-Za-z0-9_-]{8,40}$/.test(saved)) return saved;
+    const id = crypto.randomUUID().replace(/-/g, "");
+    localStorage.setItem(k, id);
+    return id;
+  } catch {
+    return crypto.randomUUID().replace(/-/g, "");
+  }
+}

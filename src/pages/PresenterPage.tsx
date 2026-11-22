@@ -139,6 +139,10 @@ function Live({ code, token, initial }: { code: string; token: string; initial: 
         send={s.send}
         onEdit={() => setPresenting(false)}
         onPdfPages={reportPages}
+        polls={s.polls}
+        activePollId={s.activePollId}
+        qa={s.qa}
+        notice={s.notice}
         onEnd={() => {
           // Ending drops the owner back to the editor: the deck stays theirs until it expires.
           api.end(code, token).then(
@@ -166,6 +170,9 @@ function Live({ code, token, initial }: { code: string; token: string; initial: 
       token={token}
       meta={local}
       setMeta={setLocal}
+      polls={s.polls}
+      send={s.send}
+      connected={s.connected}
       onPresent={() => {
         if (!local.ended) return setPresenting(true);
         // Presenting an ended deck reopens it for viewers.

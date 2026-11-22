@@ -79,7 +79,7 @@ export function CreatePage() {
       {/* Static decorative glow; no motion. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 -top-40 h-[28rem] bg-[radial-gradient(ellipse_at_center,oklch(0.45_0.18_275/0.35),transparent_65%)]"
+        className="pointer-events-none absolute inset-x-0 -top-40 h-[28rem] bg-[radial-gradient(ellipse_at_center,oklch(0.5_0.2_280/0.32),transparent_65%)]"
       />
 
       <motion.main
@@ -91,7 +91,7 @@ export function CreatePage() {
         <motion.header variants={enter} className="mb-2 flex items-center gap-3">
           <Logo />
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-semibold tracking-tight text-fg">Present Me</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-fg">Present Me</h1>
             <p className="text-sm text-muted">Present live. Viewers follow every slide.</p>
           </div>
           <button
@@ -104,7 +104,7 @@ export function CreatePage() {
             <History />
             <span className="hidden sm:inline">Recent</span>
             {recent.length > 0 && (
-              <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-indigo-500 px-1.5 text-[11px] leading-5 font-semibold text-white tabular-nums">
+              <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[11px] leading-5 font-semibold text-white tabular-nums">
                 {recent.length}
               </span>
             )}
@@ -143,7 +143,7 @@ export function CreatePage() {
           </AnimatePresence>
           <button
             disabled={busy}
-            className="relative h-11 w-full overflow-hidden rounded-xl bg-indigo-500 font-medium text-white shadow-[0_1px_0_0_rgba(255,255,255,0.15)_inset,0_8px_24px_-8px_oklch(0.55_0.2_275/0.7)] hover:bg-indigo-400 disabled:opacity-60"
+            className="relative h-11 w-full overflow-hidden rounded-xl bg-gradient-to-r from-brand-500 via-[#5b8cff] to-signal-500 font-semibold text-white shadow-[0_1px_0_0_rgba(255,255,255,0.18)_inset,0_10px_28px_-10px_rgb(124_108_255/0.8)] hover:brightness-110 disabled:opacity-60"
           >
             <AnimatePresence mode="wait" initial={false}>
               <motion.span key={busy ? "busy" : "idle"} {...swap} className="block">
@@ -191,17 +191,26 @@ export function CreatePage() {
 }
 
 const card =
-  "space-y-4 rounded-2xl bg-surface-card p-5 shadow-[0_0_0_1px_var(--line-2),0_12px_32px_-12px_var(--shadow)] backdrop-blur";
+  "space-y-4 rounded-3xl bg-surface-card p-6 shadow-[0_1px_0_0_rgba(255,255,255,0.04)_inset,0_0_0_1px_var(--line-2),0_24px_48px_-24px_var(--shadow)] backdrop-blur";
 const field =
-  "w-full rounded-xl border border-line-2 bg-field px-3.5 py-2.5 text-fg placeholder:text-subtle outline-none transition-colors duration-150 focus:border-indigo-400";
+  "w-full rounded-xl border border-line-2 bg-field px-3.5 py-2.5 text-fg placeholder:text-subtle outline-none transition-colors duration-150 focus:border-brand-400";
 
 function Logo() {
   return (
-    <div className="flex size-11 items-center justify-center rounded-xl bg-indigo-500 text-white shadow-[0_8px_24px_-8px_oklch(0.55_0.2_275/0.8)]">
-      <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2}>
-        <rect x="3" y="4" width="18" height="12" rx="2" />
-        <path d="M12 16v4M8 20h8" strokeLinecap="round" />
-        <path d="M10 8.5v3l3-1.5z" fill="currentColor" stroke="none" />
+    <div className="flex size-11 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 via-[#5b8cff] to-signal-400 text-white shadow-[0_10px_28px_-10px_rgb(124_108_255/0.9)]">
+      <svg
+        viewBox="0 0 24 24"
+        className="size-6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <rect x="2.5" y="6" width="14" height="10" rx="2" />
+        <path d="M7 20h5" />
+        <path d="M19.2 8.6a3.6 3.6 0 0 1 0 4.8M21.6 6.4a7 7 0 0 1 0 9.2" />
+        <circle cx="9.5" cy="11" r="1.6" fill="currentColor" stroke="none" />
       </svg>
     </div>
   );
@@ -234,7 +243,7 @@ function CodeInput({ value, onChange }: { value: string; onChange: (v: string) =
               key={i}
               className={`flex h-14 items-center justify-center rounded-xl border bg-field font-mono text-2xl font-semibold text-fg transition-[border-color,box-shadow] duration-150 ${
                 active
-                  ? "border-indigo-400 shadow-[0_0_0_3px_oklch(0.6_0.2_275/0.25)]"
+                  ? "border-brand-400 shadow-[0_0_0_3px_oklch(0.6_0.2_275/0.25)]"
                   : "border-line-2"
               }`}
             >

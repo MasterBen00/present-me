@@ -272,7 +272,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
             onClick={() => navigate("/")}
             title="Home"
             aria-label="Home"
-            className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-[0_8px_20px_-8px_oklch(0.55_0.2_275/0.9)]"
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-signal-500 text-white shadow-[0_8px_20px_-8px_oklch(0.58_0.2_280/0.9)]"
           >
             <img src="/favicon.svg" alt="" className="size-9 rounded-xl" />
           </button>
@@ -283,7 +283,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
             aria-label="Presentation title"
             maxLength={120}
-            className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-lg font-semibold text-fg outline-none transition-colors duration-150 hover:border-line-2 focus:border-indigo-400 sm:text-xl"
+            className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-lg font-semibold text-fg outline-none transition-colors duration-150 hover:border-line-2 focus:border-brand-400 sm:text-xl"
           />
           <span className="hidden items-center gap-2 rounded-full bg-surface-2 px-3 py-1.5 text-xs sm:inline-flex">
             <span className="text-muted">Code</span>
@@ -300,7 +300,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
                   ? "Reopen for viewers and present"
                   : "Start presenting"
             }
-            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 text-sm font-semibold text-white shadow-[0_10px_28px_-10px_oklch(0.55_0.2_275/0.9)] hover:from-indigo-400 hover:to-violet-400 disabled:from-surface-4 disabled:to-surface-4 disabled:text-muted disabled:shadow-none"
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-brand-500 to-signal-500 px-4 text-sm font-semibold text-white shadow-[0_10px_28px_-10px_oklch(0.58_0.2_280/0.9)] hover:from-brand-400 hover:to-signal-400 disabled:from-surface-4 disabled:to-surface-4 disabled:text-muted disabled:shadow-none"
           >
             <Play className="size-3.5" />
             <span className="hidden sm:inline">
@@ -340,14 +340,14 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
               onFiles(e.dataTransfer.files);
             }}
             onClick={() => fileRef.current?.click()}
-            className={`group relative cursor-pointer overflow-hidden rounded-3xl border-2 border-dashed px-6 py-10 text-center outline-none transition-colors duration-150 focus-visible:border-indigo-400 sm:py-12 ${
+            className={`group relative cursor-pointer overflow-hidden rounded-3xl border-2 border-dashed px-6 py-10 text-center outline-none transition-colors duration-150 focus-visible:border-brand-400 sm:py-12 ${
               drag
-                ? "border-indigo-400 bg-indigo-500/10"
+                ? "border-brand-400 bg-brand-500/10"
                 : "border-line-2 bg-surface-1 hover:border-line-3 hover:bg-surface-2"
             }`}
           >
             <div
-              className={`mx-auto flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-[0_12px_32px_-10px_oklch(0.55_0.2_275/0.9)] transition-transform duration-200 ease-[var(--ease-out-strong)] ${
+              className={`mx-auto flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 to-signal-500 text-white shadow-[0_12px_32px_-10px_oklch(0.58_0.2_280/0.9)] transition-transform duration-200 ease-[var(--ease-out-strong)] ${
                 drag ? "-translate-y-1" : ""
               }`}
             >
@@ -486,7 +486,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
                           {it.status === "uploading" && up && !up.error && (
                             <div className="mt-2 h-1 overflow-hidden rounded-full bg-surface-3">
                               <div
-                                className="h-full origin-left rounded-full bg-gradient-to-r from-indigo-400 to-violet-400 transition-transform duration-200 ease-linear"
+                                className="h-full origin-left rounded-full bg-gradient-to-r from-brand-400 to-signal-400 transition-transform duration-200 ease-linear"
                                 style={{ transform: `scaleX(${up.progress})` }}
                               />
                             </div>
@@ -582,7 +582,7 @@ export function Editor({ code, token, meta, setMeta, onPresent }: Props) {
                     onClick={() => setOrientation(o)}
                     className={`flex h-9 items-center justify-center gap-2 rounded-lg text-sm font-medium ${
                       orientation === o
-                        ? "bg-indigo-500 text-white"
+                        ? "bg-brand-500 text-white"
                         : "text-fg-2 hover:bg-surface-3 hover:text-fg"
                     }`}
                   >
@@ -624,6 +624,6 @@ const TYPE_STYLE: Record<DeckItem["type"], { label: string; chip: string }> = {
   image: { label: "Image", chip: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
   video: { label: "Video", chip: "bg-sky-500/15 text-sky-700 dark:text-sky-300" },
   youtube: { label: "YouTube", chip: "bg-red-500/15 text-red-700 dark:text-red-300" },
-  html: { label: "Interactive", chip: "bg-violet-500/15 text-violet-700 dark:text-violet-300" },
+  html: { label: "Interactive", chip: "bg-signal-500/15 text-signal-700 dark:text-signal-300" },
   embed: { label: "Website", chip: "bg-teal-500/15 text-teal-700 dark:text-teal-300" },
 };

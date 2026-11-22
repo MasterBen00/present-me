@@ -141,7 +141,7 @@ export function RecentDialog({ open, onClose }: { open: boolean; onClose: () => 
                           <span
                             className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${
                               presenter
-                                ? "bg-gradient-to-br from-indigo-500 to-violet-500 text-white"
+                                ? "bg-gradient-to-br from-brand-500 to-signal-500 text-white"
                                 : "bg-surface-3 text-fg-2"
                             }`}
                           >

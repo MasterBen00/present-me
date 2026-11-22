@@ -19,7 +19,7 @@ export function Switch({
       className="flex w-full items-center gap-3 rounded-xl text-left active:!transform-none"
     >
       <span
-        className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${checked ? "bg-indigo-500" : "bg-surface-4"}`}
+        className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${checked ? "bg-brand-500" : "bg-surface-4"}`}
       >
         {/* Thumb slides with transform only. */}
         <span

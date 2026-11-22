@@ -7,13 +7,13 @@ type Tab = "youtube" | "embed" | "html";
 const TABS: { id: Tab; label: string; Icon: typeof YouTube; tint: string }[] = [
   { id: "youtube", label: "YouTube", Icon: YouTube, tint: "text-red-500" },
   { id: "embed", label: "Website", Icon: Globe, tint: "text-teal-500" },
-  { id: "html", label: "HTML code", Icon: CodeIcon, tint: "text-violet-500" },
+  { id: "html", label: "HTML code", Icon: CodeIcon, tint: "text-signal-500" },
 ];
 
 const field =
-  "w-full min-w-0 rounded-xl border border-line-2 bg-field px-3 py-2 text-fg placeholder:text-subtle outline-none transition-colors duration-150 focus:border-indigo-400";
+  "w-full min-w-0 rounded-xl border border-line-2 bg-field px-3 py-2 text-fg placeholder:text-subtle outline-none transition-colors duration-150 focus:border-brand-400";
 const addBtn =
-  "shrink-0 rounded-xl bg-indigo-500 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-400 disabled:bg-surface-3 disabled:text-subtle";
+  "shrink-0 rounded-xl bg-gradient-to-r from-brand-500 via-[#5b8cff] to-signal-500 px-4 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:bg-none disabled:bg-surface-3 disabled:text-subtle";
 
 /** Adds link- and code-based slides: YouTube, an embedded website, or pasted HTML. */
 export function AddContentCard({

@@ -325,7 +325,7 @@ function Viewer({ code }: { code: string }) {
           <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface-3">
             {/* Instant, like the slide change it reflects. */}
             <div
-              className="h-full origin-left rounded-full bg-gradient-to-r from-indigo-400 to-violet-400"
+              className="h-full origin-left rounded-full bg-gradient-to-r from-brand-400 to-signal-400"
               style={{ transform: `scaleX(${progress})` }}
             />
           </div>
@@ -351,14 +351,14 @@ function Viewer({ code }: { code: string }) {
             </div>
             <div className="h-1 overflow-hidden rounded-full bg-surface-3">
               <div
-                className="h-full origin-left rounded-full bg-gradient-to-r from-indigo-400 to-violet-400"
+                className="h-full origin-left rounded-full bg-gradient-to-r from-brand-400 to-signal-400"
                 style={{ transform: `scaleX(${progress})` }}
               />
             </div>
           </div>
           <button
             onClick={toggleFs}
-            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-indigo-500 font-medium text-white shadow-[0_12px_32px_-12px_oklch(0.55_0.2_275/0.9)]"
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-brand-500 font-medium text-white shadow-[0_12px_32px_-12px_oklch(0.58_0.2_280/0.9)]"
           >
             <Maximize /> Watch full screen
           </button>

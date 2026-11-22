@@ -619,7 +619,7 @@ export function PresentView({
                 onClick={() => go(cur + 1)}
                 disabled={cur < 0 || cur >= slides.length - 1}
                 aria-label="Next slide"
-                className={`${toolBtn} bg-indigo-500 text-white hover:bg-indigo-400 disabled:bg-transparent`}
+                className={`${toolBtn} bg-brand-500 text-white hover:bg-brand-400 disabled:bg-transparent`}
               >
                 <ChevronRight className="size-5" />
               </button>
@@ -669,7 +669,7 @@ export function PresentView({
                   aria-label={`Slide ${i + 1}: ${s.item.name}`}
                   className={`flex shrink-0 items-center gap-3 rounded-xl p-1.5 text-left lg:w-full ${
                     i === cur
-                      ? "bg-indigo-500/20 shadow-[0_0_0_1px_rgb(129,140,248)]"
+                      ? "bg-brand-500/20 shadow-[0_0_0_1px_rgb(129,140,248)]"
                       : "hover:bg-surface-1"
                   }`}
                 >
@@ -776,7 +776,7 @@ export function PresentView({
             onClick={() => go(cur + 1)}
             disabled={cur < 0 || cur >= slides.length - 1}
             aria-label="Next slide"
-            className="flex h-18 items-center justify-center gap-1 rounded-2xl bg-indigo-500 text-lg font-semibold text-white shadow-[0_12px_32px_-12px_oklch(0.55_0.2_275/0.9)] active:scale-[0.97] active:bg-indigo-600 disabled:opacity-30"
+            className="flex h-18 items-center justify-center gap-1 rounded-2xl bg-brand-500 text-lg font-semibold text-white shadow-[0_12px_32px_-12px_oklch(0.58_0.2_280/0.9)] active:scale-[0.97] active:bg-brand-600 disabled:opacity-30"
           >
             Next <ChevronRight className="size-7" />
           </button>

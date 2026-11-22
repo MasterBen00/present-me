@@ -91,7 +91,7 @@ export function ConfirmDialog({
                 className={`rounded-lg px-4 py-2 text-sm font-medium text-fg ${
                   options.danger
                     ? "bg-rose-600 hover:bg-rose-500"
-                    : "bg-indigo-500 hover:bg-indigo-400"
+                    : "bg-gradient-to-r from-brand-500 via-[#5b8cff] to-signal-500 hover:brightness-110"
                 }`}
               >
                 {options.confirmLabel}

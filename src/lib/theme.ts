@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 export type ThemePref = "system" | "light" | "dark";
 const KEY = "pm:theme";
-const THEME_COLOR = { dark: "#070a18", light: "#f5f6fb" } as const;
+const THEME_COLOR = { dark: "#07080d", light: "#f4f5fa" } as const;
 
 function readPref(): ThemePref {
   try {

@@ -3,6 +3,7 @@
 import type { SessionMeta } from "../shared/protocol";
 import { normalizeCode } from "./auth";
 import type { Env } from "./env";
+import { chargeLookup, lookupBlocked, lookupLimits } from "./lookup-limit";
 
 const SITE = "Present Me";
 const DEFAULT_TITLE = "Present Me · Live presentations, no sign-up";
@@ -73,7 +74,7 @@ ${INFO_PAGES.map((p) => `  <url><loc>${origin}${p.path}</loc><changefreq>yearly<
 }
 
 /** Works out the title/description for a path. Viewer links get the presentation's title. */
-async function pageMeta(env: Env, pathname: string, ip: string): Promise<PageMeta> {
+async function pageMeta(env: Env, pathname: string, ip: string, origin: string): Promise<PageMeta> {
   const parts = pathname.split("/").filter(Boolean);
 
   if (parts[0] === "p") {
@@ -91,8 +92,14 @@ async function pageMeta(env: Env, pathname: string, ip: string): Promise<PageMet
     if (!code) return { title: `Presentation not found · ${SITE}`, path: "/", noindex: true };
     // The title reveals whether a code exists, so this lookup is rate limited like the API
     // (own key, so page loads don't eat into a viewer's API budget). Over the limit: generic title.
-    if (env.LOOKUP_LIMITER && !(await env.LOOKUP_LIMITER.limit({ key: `page:${ip}` })).success)
-      return { title: `Join a presentation · ${SITE}`, path: `/v/${code}`, noindex: true };
+    const limits = lookupLimits(env, origin);
+    const key = `page:${ip}`;
+    const generic: PageMeta = {
+      title: `Join a presentation · ${SITE}`,
+      path: `/v/${code}`,
+      noindex: true,
+    };
+    if (await lookupBlocked(limits, key)) return generic;
     let meta: SessionMeta | null = null;
     try {
       const r = await env.SESSION.get(env.SESSION.idFromName(code)).getMeta();
@@ -100,6 +107,7 @@ async function pageMeta(env: Env, pathname: string, ip: string): Promise<PageMet
     } catch {
       // Fall back to a generic title.
     }
+    if (!(await chargeLookup(limits, key, code, meta !== null))) return generic;
     if (!meta)
       return { title: `Presentation not available · ${SITE}`, path: `/v/${code}`, noindex: true };
     return {
@@ -128,6 +136,7 @@ export async function serveHtml(request: Request, env: Env): Promise<Response> {
     env,
     url.pathname,
     request.headers.get("CF-Connecting-IP") ?? "local",
+    origin,
   );
   const pageUrl = origin + page.path;
 

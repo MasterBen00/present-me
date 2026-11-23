@@ -6,6 +6,7 @@ export interface Env {
   SESSION: DurableObjectNamespace<Session>;
   CREATE_LIMITER?: RateLimit;
   LOOKUP_LIMITER?: RateLimit;
+  JOIN_LIMITER?: RateLimit;
 
   SERVER_SECRET: string;
   SESSION_TTL_SECONDS?: string;

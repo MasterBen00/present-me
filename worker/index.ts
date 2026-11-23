@@ -19,6 +19,7 @@ import { parseEmbedUrl, parseYouTubeId } from "./youtube";
 import { robotsTxt, serveHtml, sitemapXml } from "./seo";
 import { ttlMs, type Env } from "./env";
 import { canPresign, itemKey, presignPut, serveObject } from "./r2";
+import { chargeLookup, lookupBlocked, lookupLimits } from "./lookup-limit";
 
 export { Session } from "./session-do";
 
@@ -114,8 +115,11 @@ app.post("/api/sessions", async (c) => {
 });
 
 app.get("/api/sessions/:code", async (c) => {
-  if (await limited(c.env.LOOKUP_LIMITER, clientIp(c))) return err(c, 429, "Too many requests");
+  const limits = lookupLimits(c.env, new URL(c.req.url).origin);
+  if (await lookupBlocked(limits, clientIp(c))) return err(c, 429, "Too many requests");
   const meta = await loadMeta(c);
+  if (!(await chargeLookup(limits, clientIp(c), c.get("code"), !(meta instanceof Response))))
+    return err(c, 429, "Too many requests");
   return meta instanceof Response ? meta : c.json(meta);
 });
 
@@ -345,16 +349,22 @@ app.get("/ws/:code", async (c) => {
     return c.text("Expected WebSocket", 426);
   const code = normalizeCode(c.req.param("code"));
   if (!code) return c.text("Session not found", 404);
-  if (await limited(c.env.LOOKUP_LIMITER, clientIp(c))) return c.text("Too many requests", 429);
+  const limits = lookupLimits(c.env, new URL(c.req.url).origin);
+  if (await lookupBlocked(limits, clientIp(c))) return c.text("Too many requests", 429);
 
   const protocols = (c.req.header("Sec-WebSocket-Protocol") ?? "").split(",").map((p) => p.trim());
   if (!protocols.includes(WS_PROTOCOL)) return c.text("Unsupported protocol", 400);
   const token = protocols.find((p) => p && p !== WS_PROTOCOL);
   const isPresenter = await verifyAdmin(c.env.SERVER_SECRET, code, token);
 
+  const stub = stubFor(c.env, code);
+  const found = (await stub.getMeta()).status === "ok";
+  if (!(await chargeLookup(limits, clientIp(c), code, found)))
+    return c.text("Too many requests", 429);
+
   const headers = new Headers(c.req.raw.headers);
   headers.set("X-Role", isPresenter ? "presenter" : "viewer");
-  return stubFor(c.env, code).fetch(new Request(c.req.url, { headers }));
+  return stub.fetch(new Request(c.req.url, { headers }));
 });
 
 app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));

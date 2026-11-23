@@ -65,6 +65,7 @@ worker/
   session-do.ts        Session Durable Object: manifest, live state, ink, polls, Q&A, broadcast, expiry alarm, purge
   audience.ts          Poll/question input cleanup, question rate limit, viewer-safe poll view
   auth.ts              6-char codes and HMAC presenter tokens
+  lookup-limit.ts      Code lookup limits: misses strict per IP, live codes loose per IP + code
   r2.ts                Presigned uploads, Range streaming, prefix purge
   seo.ts               robots.txt, sitemap.xml, per-request meta rewriting
 src/

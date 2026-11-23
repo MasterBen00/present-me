@@ -174,8 +174,11 @@ export function useSession(code: string, token: string | null): SessionConn {
       };
       ws.onclose = () => {
         clearInterval(ping);
+        // A socket from a torn-down effect (StrictMode, code/token change) closes late:
+        // it must not mark the newer, open connection as disconnected.
+        if (stop) return;
         setConnected(false);
-        if (stop || deleted) return;
+        if (deleted) return;
         const delay = Math.min(10000, 500 * 2 ** attempt++);
         retry = setTimeout(connect, delay);
       };

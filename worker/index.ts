@@ -250,6 +250,8 @@ app.post("/api/sessions/:code/items", async (c) => {
 app.put("/api/sessions/:code/items/:id/upload", async (c) => {
   const denied = await requireAdmin(c);
   if (denied) return denied;
+  const meta = await loadMeta(c);
+  if (meta instanceof Response) return meta;
   const code = c.get("code");
   const item = await stubFor(c.env, code).getItem(c.req.param("id"));
   if (!item || !isFileType(item.type)) return err(c, 404, "Item not found");
@@ -267,6 +269,8 @@ app.put("/api/sessions/:code/items/:id/upload", async (c) => {
 app.post("/api/sessions/:code/items/:id/complete", async (c) => {
   const denied = await requireAdmin(c);
   if (denied) return denied;
+  const meta = await loadMeta(c);
+  if (meta instanceof Response) return meta;
   const code = c.get("code");
   const stub = stubFor(c.env, code);
   const item = await stub.getItem(c.req.param("id"));
@@ -293,6 +297,8 @@ app.post("/api/sessions/:code/items/:id/complete", async (c) => {
 app.patch("/api/sessions/:code/items/:id", async (c) => {
   const denied = await requireAdmin(c);
   if (denied) return denied;
+  const meta = await loadMeta(c);
+  if (meta instanceof Response) return meta;
   const body = (await c.req.json<UpdateItemRequest>().catch(() => null)) ?? {};
   const patch: Partial<DeckItem> = {};
   if (typeof body.name === "string") patch.name = body.name.trim().slice(0, 200);
@@ -313,6 +319,8 @@ app.patch("/api/sessions/:code/items/:id", async (c) => {
 app.delete("/api/sessions/:code/items/:id", async (c) => {
   const denied = await requireAdmin(c);
   if (denied) return denied;
+  const current = await loadMeta(c);
+  if (current instanceof Response) return current;
   const meta = await stubFor(c.env, c.get("code")).removeItem(c.req.param("id"));
   return meta ? c.json(meta) : err(c, 404, "Item not found");
 });
@@ -320,8 +328,10 @@ app.delete("/api/sessions/:code/items/:id", async (c) => {
 // ---------- files ----------
 
 app.get("/api/sessions/:code/files/:id", async (c) => {
+  // Not rate limited (video seeking makes many range requests), so answer a missing session
+  // exactly like a missing file: otherwise this route would bypass the code-lookup limiter.
   const meta = await loadMeta(c);
-  if (meta instanceof Response) return meta;
+  if (meta instanceof Response) return err(c, 404, "File not found");
   const item = meta.items.find((i) => i.id === c.req.param("id"));
   if (!item || !isFileType(item.type)) return err(c, 404, "File not found");
   const code = c.get("code");

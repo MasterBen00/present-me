@@ -73,7 +73,7 @@ ${INFO_PAGES.map((p) => `  <url><loc>${origin}${p.path}</loc><changefreq>yearly<
 }
 
 /** Works out the title/description for a path. Viewer links get the presentation's title. */
-async function pageMeta(env: Env, pathname: string): Promise<PageMeta> {
+async function pageMeta(env: Env, pathname: string, ip: string): Promise<PageMeta> {
   const parts = pathname.split("/").filter(Boolean);
 
   if (parts[0] === "p") {
@@ -82,8 +82,17 @@ async function pageMeta(env: Env, pathname: string): Promise<PageMeta> {
   }
 
   if (parts[0] === "v" && parts[1]) {
-    const code = normalizeCode(decodeURIComponent(parts[1]));
+    let code: string | null = null;
+    try {
+      code = normalizeCode(decodeURIComponent(parts[1]));
+    } catch {
+      // Malformed percent-encoding: treat it like any other bad code.
+    }
     if (!code) return { title: `Presentation not found · ${SITE}`, path: "/", noindex: true };
+    // The title reveals whether a code exists, so this lookup is rate limited like the API
+    // (own key, so page loads don't eat into a viewer's API budget). Over the limit: generic title.
+    if (env.LOOKUP_LIMITER && !(await env.LOOKUP_LIMITER.limit({ key: `page:${ip}` })).success)
+      return { title: `Join a presentation · ${SITE}`, path: `/v/${code}`, noindex: true };
     let meta: SessionMeta | null = null;
     try {
       const r = await env.SESSION.get(env.SESSION.idFromName(code)).getMeta();
@@ -115,7 +124,11 @@ export async function serveHtml(request: Request, env: Env): Promise<Response> {
   if (!res.headers.get("Content-Type")?.includes("text/html")) return res;
 
   const origin = url.origin;
-  const page = await pageMeta(env, url.pathname);
+  const page = await pageMeta(
+    env,
+    url.pathname,
+    request.headers.get("CF-Connecting-IP") ?? "local",
+  );
   const pageUrl = origin + page.path;
 
   const setContent = (value: string) => ({

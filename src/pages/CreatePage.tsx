@@ -62,7 +62,7 @@ export function CreatePage() {
   const recent = useRecent();
   const closeRecent = useCallback(() => setRecentOpen(false), []);
   const [deleteOnEnd, setDeleteOnEnd] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"presentation" | "sample" | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [join, setJoin] = useState("");
   const [tab, setTab] = useState<"present" | "join">("present");
@@ -73,17 +73,21 @@ export function CreatePage() {
     navigate(`/v/${code}`);
   }, []);
 
-  const create = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
+  const create = async (sampleDeck: boolean) => {
+    if (busy) return;
+    setBusy(sampleDeck ? "sample" : "presentation");
     setErr(null);
     try {
-      const r = await api.create({ title: title.trim() || "Untitled presentation", deleteOnEnd });
+      const r = await api.create(
+        sampleDeck
+          ? { sampleDeck: true }
+          : { title: title.trim() || "Untitled presentation", deleteOnEnd },
+      );
       setToken(r.code, r.token);
-      navigate(`/p/${r.code}/${r.token}`);
+      navigate(r.presenterPath);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Failed to create");
-      setBusy(false);
+      setBusy(null);
     }
   };
 
@@ -222,7 +226,10 @@ export function CreatePage() {
                     <motion.form
                       key="present"
                       {...swapPanel}
-                      onSubmit={create}
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void create(false);
+                      }}
                       className="space-y-5"
                     >
                       <div>
@@ -267,17 +274,26 @@ export function CreatePage() {
                           </motion.p>
                         )}
                       </AnimatePresence>
-                      <button disabled={busy} className={primaryBtn}>
+                      <button disabled={busy !== null} className={primaryBtn}>
                         <AnimatePresence mode="wait" initial={false}>
                           <motion.span
-                            key={busy ? "busy" : "idle"}
+                            key={busy === "presentation" ? "busy" : "idle"}
                             {...swap}
                             className="inline-flex items-center gap-2"
                           >
-                            {busy ? "Creating…" : "Create presentation"}
-                            {!busy && <ChevronRight className="size-4" />}
+                            {busy === "presentation" ? "Creating…" : "Create presentation"}
+                            {busy !== "presentation" && <ChevronRight className="size-4" />}
                           </motion.span>
                         </AnimatePresence>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => void create(true)}
+                        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-line-2 bg-surface-2 px-4 py-2 font-semibold text-fg transition-colors hover:bg-surface-3 disabled:opacity-50"
+                      >
+                        <Play className="size-4" />
+                        {busy === "sample" ? "Opening sample deck…" : "Try a sample deck"}
                       </button>
                     </motion.form>
                   ) : (

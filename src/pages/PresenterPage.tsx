@@ -93,7 +93,7 @@ function Live({ code, token, initial }: { code: string; token: string; initial: 
   const s = useSession(code, token);
   const [local, setLocal] = useState<SessionMeta>(initial);
   useDocumentTitle(local.title);
-  const [presenting, setPresenting] = useState(false);
+  const [presenting, setPresenting] = useState(initial.sampleDeck === true);
   const metaRef = useRef(local);
 
   // WS meta supersedes local copy.

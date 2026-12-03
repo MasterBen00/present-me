@@ -14,6 +14,12 @@ import {
   type UpdateItemRequest,
   type UpdateSessionRequest,
 } from "../shared/protocol";
+import {
+  SAMPLE_DECK_TITLE,
+  SAMPLE_DECK_TTL_MS,
+  sampleDeckItems,
+  sampleSlidePath,
+} from "../shared/sample-deck";
 import { adminToken, generateCode, normalizeCode, verifyAdmin } from "./auth";
 import { parseEmbedUrl, parseYouTubeId } from "./youtube";
 import { robotsTxt, serveHtml, sitemapXml } from "./seo";
@@ -83,11 +89,14 @@ app.post("/api/sessions", async (c) => {
   if (await limited(c.env.CREATE_LIMITER, clientIp(c)))
     return err(c, 429, "Too many sessions created, try again soon");
   const body = await c.req.json<CreateSessionRequest>().catch(() => null);
-  const title =
-    String(body?.title ?? "")
-      .trim()
-      .slice(0, 120) || "Untitled presentation";
+  const sampleDeck = body?.sampleDeck === true;
+  const title = sampleDeck
+    ? SAMPLE_DECK_TITLE
+    : String(body?.title ?? "")
+        .trim()
+        .slice(0, 120) || "Untitled presentation";
   const now = Date.now();
+  const lifetime = ttlMs(c.env);
 
   for (let attempt = 0; attempt < 6; attempt++) {
     const code = generateCode();
@@ -95,10 +104,11 @@ app.post("/api/sessions", async (c) => {
       code,
       title,
       createdAt: now,
-      expiresAt: now + ttlMs(c.env),
-      deleteOnEnd: Boolean(body?.deleteOnEnd),
+      expiresAt: now + (sampleDeck ? Math.min(lifetime, SAMPLE_DECK_TTL_MS) : lifetime),
+      deleteOnEnd: sampleDeck || Boolean(body?.deleteOnEnd),
       ended: false,
-      items: [],
+      items: sampleDeck ? sampleDeckItems() : [],
+      ...(sampleDeck ? { sampleDeck: true } : {}),
     };
     if (await stubFor(c.env, code).init(meta)) {
       const token = await adminToken(c.env.SERVER_SECRET, code);
@@ -338,6 +348,8 @@ app.get("/api/sessions/:code/files/:id", async (c) => {
   if (meta instanceof Response) return err(c, 404, "File not found");
   const item = meta.items.find((i) => i.id === c.req.param("id"));
   if (!item || !isFileType(item.type)) return err(c, 404, "File not found");
+  const samplePath = meta.sampleDeck ? sampleSlidePath(item.id) : undefined;
+  if (samplePath) return c.redirect(samplePath, 302);
   const code = c.get("code");
   return serveObject(c.env.BUCKET, itemKey(code, item.id), c.req.raw);
 });

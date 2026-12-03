@@ -31,6 +31,7 @@ import {
   ChevronRight,
   Clock,
   Eraser,
+  Eye,
   Highlighter,
   Maximize,
   MessageCircle,
@@ -584,6 +585,22 @@ export function PresentView({
       </header>
 
       {/* ── Stage column + rail ─────────────────────────────── */}
+      {meta.sampleDeck && (
+        <div className="relative z-10 mx-2 mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-line bg-surface-1 px-4 py-2 sm:mx-5">
+          <p className="flex-1 text-sm text-muted">
+            Open the viewer in another tab to watch your slides sync.
+          </p>
+          <a
+            href={viewerLink}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl bg-surface-2 px-3 text-sm font-semibold text-fg hover:bg-surface-3"
+          >
+            <Eye className="size-4" />
+            Open viewer
+          </a>
+        </div>
+      )}
       <div className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-3 sm:p-5 lg:flex-row lg:overflow-hidden">
         <section className="flex min-h-0 flex-col gap-3 max-lg:shrink-0 lg:flex-1">
           {/* Fixed-shape stage fitted to the space, so ink and pointer line up with every viewer.

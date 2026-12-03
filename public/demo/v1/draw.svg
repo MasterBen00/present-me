@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <rect width="1280" height="720" fill="#111a35"/>
+  <rect x="776" y="131" width="402" height="458" rx="36" fill="#192641" stroke="#3a5378" stroke-width="2"/>
+  <circle cx="977" cy="358" r="128" fill="none" stroke="#4ca9de" stroke-width="4" stroke-dasharray="8 14"/>
+  <circle cx="977" cy="358" r="100" fill="#2d3d70" stroke="#7ab6fa" stroke-width="3"/>
+  <path d="M940 358h74m-37-37v74" stroke="#e1edff" stroke-width="5" stroke-linecap="round"/>
+  <g font-family="system-ui, sans-serif">
+    <text x="90" y="128" fill="#a5ccff" font-size="25" font-weight="700" letter-spacing="4">LIVE ANNOTATIONS</text>
+    <text x="90" y="318" fill="#f9f8ff" font-size="76" font-weight="750">Draw on the</text>
+    <text x="90" y="407" fill="#f9f8ff" font-size="76" font-weight="750">live slide.</text>
+    <text x="94" y="498" fill="#d3dbee" font-size="32">Choose Pen and circle the target.</text>
+    <text x="94" y="553" fill="#d3dbee" font-size="32">Watch your mark appear for viewers.</text>
+    <text x="94" y="626" fill="#a5ccff" font-size="24" font-weight="700">02 / 03</text>
+  </g>
+</svg>

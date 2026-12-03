@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <rect width="1280" height="720" fill="#211732"/>
+  <rect x="775" y="135" width="408" height="450" rx="36" fill="#302147" stroke="#604877" stroke-width="2"/>
+  <path d="M847 504h264" stroke="#9a83b5" stroke-width="2"/>
+  <rect x="864" y="341" width="60" height="163" rx="10" fill="#ae87f7"/>
+  <rect x="949" y="265" width="60" height="239" rx="10" fill="#9d9aff"/>
+  <rect x="1034" y="197" width="60" height="307" rx="10" fill="#7fcff4"/>
+  <g font-family="system-ui, sans-serif">
+    <text x="90" y="128" fill="#d7afff" font-size="25" font-weight="700" letter-spacing="4">AUDIENCE POLL</text>
+    <text x="90" y="328" fill="#f9f8ff" font-size="80" font-weight="750">Run a live poll.</text>
+    <text x="94" y="427" fill="#e0d2ef" font-size="32">Open Polls and launch the sample question.</text>
+    <text x="94" y="484" fill="#e0d2ef" font-size="32">Cast a vote from the viewer tab.</text>
+    <text x="94" y="626" fill="#d7afff" font-size="24" font-weight="700">03 / 03</text>
+  </g>
+</svg>

@@ -15,6 +15,7 @@
     "run_worker_first": [
       "/*",
       "!/assets/*",
+      "!/demo/*",
       "!/icons/*",
       "!/og.png",
       "!/favicon.svg",

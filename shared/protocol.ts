@@ -36,6 +36,7 @@ export interface SessionMeta {
   expiresAt: number;
   deleteOnEnd: boolean;
   ended: boolean;
+  sampleDeck?: true;
   orientation?: Orientation;
   items: DeckItem[];
 }
@@ -263,10 +264,9 @@ export const LIMITS: Record<FileItemType, { maxBytes: number; mime: RegExp }> = 
 
 // ---- REST API shapes ----
 
-export interface CreateSessionRequest {
-  title: string;
-  deleteOnEnd: boolean;
-}
+export type CreateSessionRequest =
+  | { sampleDeck: true }
+  | { sampleDeck?: false; title: string; deleteOnEnd: boolean };
 export interface CreateSessionResponse {
   code: string;
   token: string;

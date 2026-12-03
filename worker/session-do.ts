@@ -24,6 +24,7 @@ import {
   type UpdateSessionRequest,
   type ViewerMine,
 } from "../shared/protocol";
+import { samplePoll, sampleSlidePath } from "../shared/sample-deck";
 import { checkAskRate, cleanPollInput, cleanText, publicPoll, visibleQuestions } from "./audience";
 import type { Env } from "./env";
 import { itemKey, purgePrefix } from "./r2";
@@ -113,7 +114,12 @@ export class Session extends DurableObject<Env> {
     if (this.meta || this.tombstone) return false;
     this.meta = meta;
     this.state = initialState();
-    await this.ctx.storage.put({ meta, state: this.state });
+    if (meta.sampleDeck) this.polls = [samplePoll(meta.createdAt)];
+    await this.ctx.storage.put({
+      meta,
+      state: this.state,
+      ...(meta.sampleDeck ? { polls: this.polls } : {}),
+    });
     await this.ctx.storage.setAlarm(meta.expiresAt);
     return true;
   }
@@ -156,7 +162,9 @@ export class Session extends DurableObject<Env> {
     if (idx < 0) return null;
     const currentId = meta.items[this.state.itemIndex]?.id;
     meta.items.splice(idx, 1);
-    await this.env.BUCKET.delete(itemKey(meta.code, id));
+    if (!meta.sampleDeck || !sampleSlidePath(id)) {
+      await this.env.BUCKET.delete(itemKey(meta.code, id));
+    }
     await this.followItem(currentId === id ? undefined : currentId, idx);
     await this.saveMeta();
     return meta;

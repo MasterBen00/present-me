@@ -1,4 +1,4 @@
-import type { DeckItem, Poll } from "./protocol";
+import type { DeckItem, InkStroke, Poll } from "./protocol";
 
 export const SAMPLE_DECK_TITLE = "Present Me sample deck";
 export const SAMPLE_DECK_TTL_MS = 60 * 60 * 1000;
@@ -33,5 +33,18 @@ export function samplePoll(createdAt: number): Poll {
     status: "draft",
     showResults: false,
     createdAt,
+  };
+}
+
+/** Highlights the title in the opening slide to demonstrate shared ink on join. */
+export function sampleAnnotation(): InkStroke {
+  return {
+    id: "sample-title-underline",
+    tool: "line",
+    color: "#facc15",
+    pts: [
+      [0.075, 0.64],
+      [0.49, 0.64],
+    ],
   };
 }

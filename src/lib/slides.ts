@@ -18,6 +18,6 @@ export function flatten(items: DeckItem[]): Slide[] {
 export function slideIndex(slides: Slide[], itemIndex: number, page: number): number {
   const i = slides.findIndex((s) => s.itemIndex === itemIndex && s.page === page);
   if (i >= 0) return i;
-  const j = slides.findIndex((s) => s.itemIndex === itemIndex);
-  return j >= 0 ? j : 0;
+  const next = slides.findIndex((s) => s.itemIndex >= itemIndex);
+  return next >= 0 ? next : Math.max(0, slides.length - 1);
 }

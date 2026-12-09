@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { sampleDeckItems, samplePoll, sampleSlidePath } from "../../shared/sample-deck";
+import {
+  sampleAnnotation,
+  sampleDeckItems,
+  samplePoll,
+  sampleSlidePath,
+} from "../../shared/sample-deck";
 
 describe("sample deck", () => {
   it("provides three ready images with allowlisted asset paths", () => {
@@ -20,5 +25,15 @@ describe("sample deck", () => {
     expect(poll.options).toHaveLength(3);
     expect(poll.votes).toEqual([0, 0, 0]);
     expect(poll.showResults).toBe(false);
+  });
+
+  it("gives each sample room its own visible, normalized annotation", () => {
+    const first = sampleAnnotation();
+    expect(first).toMatchObject({ tool: "line" });
+    expect(first.pts).toHaveLength(2);
+    expect(first.pts[1]![0]).toBeGreaterThan(first.pts[0]![0]);
+    expect(first.pts.flat().every((value) => value > 0 && value < 1)).toBe(true);
+    first.pts[0]![0] = 0;
+    expect(sampleAnnotation().pts[0]![0]).toBeGreaterThan(0);
   });
 });

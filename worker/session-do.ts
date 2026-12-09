@@ -24,7 +24,7 @@ import {
   type UpdateSessionRequest,
   type ViewerMine,
 } from "../shared/protocol";
-import { samplePoll, sampleSlidePath } from "../shared/sample-deck";
+import { sampleAnnotation, samplePoll, sampleSlidePath } from "../shared/sample-deck";
 import { checkAskRate, cleanPollInput, cleanText, publicPoll, visibleQuestions } from "./audience";
 import type { Env } from "./env";
 import { itemKey, purgePrefix } from "./r2";
@@ -114,11 +114,14 @@ export class Session extends DurableObject<Env> {
     if (this.meta || this.tombstone) return false;
     this.meta = meta;
     this.state = initialState();
-    if (meta.sampleDeck) this.polls = [samplePoll(meta.createdAt)];
+    if (meta.sampleDeck) {
+      this.polls = [samplePoll(meta.createdAt)];
+      this.ink = [sampleAnnotation()];
+    }
     await this.ctx.storage.put({
       meta,
       state: this.state,
-      ...(meta.sampleDeck ? { polls: this.polls } : {}),
+      ...(meta.sampleDeck ? { polls: this.polls, ink: this.ink } : {}),
     });
     await this.ctx.storage.setAlarm(meta.expiresAt);
     return true;

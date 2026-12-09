@@ -8,7 +8,7 @@ Upload a deck and you get a private **presenter link** to control it. Your audie
 
 ## Features
 
-- **Sample deck:** start a live demo with three slides, a draft poll, and a viewer link. Sample rooms expire within an hour.
+- **Sample deck:** start a live demo with three slides, a shared annotation, a draft poll, and a viewer link. Sample rooms expire within an hour.
 - **Any content:** PDF, PowerPoint (`.pptx`), images, video and YouTube links, mixed in one deck.
 - **Interactive slides:** upload an `.html` file or paste HTML code (quizzes, demos, simulations), or embed a website. The presenter and every viewer get their own live, clickable copy.
   - Uploaded and pasted HTML runs in a sandboxed iframe (`srcdoc`, no `allow-same-origin`), so it can't read the app's storage, including presenter keys.

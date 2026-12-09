@@ -171,9 +171,12 @@ function Viewer({ code }: { code: string }) {
   }
   if (!s.meta || !s.state) return <Screen title={s.connected ? "Loading…" : "Connecting…"} />;
 
-  const item = s.meta.items[s.state.itemIndex];
-  const ptr = s.state.pointer;
   const cur = slides.length ? slideIndex(slides, s.state.itemIndex, s.state.page) : -1;
+  const slide = slides[cur];
+  const item = slide?.item ?? s.meta.items[s.state.itemIndex];
+  const page = slide?.page ?? s.state.page;
+  const isActiveSlide = !slide || (slide.itemIndex === s.state.itemIndex && page === s.state.page);
+  const ptr = isActiveSlide ? s.state.pointer : null;
   const progress = slides.length ? (cur + 1) / slides.length : 0;
   const hideChrome = fs && !awake;
   // Ink and the laser are placed on the presenter's stage shape. When this viewer picks the other
@@ -216,8 +219,8 @@ function Viewer({ code }: { code: string }) {
           key={item.id}
           code={code}
           item={item}
-          page={s.state.page}
-          media={s.state.media}
+          page={page}
+          media={isActiveSlide ? s.state.media : undefined}
           offset={s.offset}
           role="viewer"
         />
@@ -236,7 +239,7 @@ function Viewer({ code }: { code: string }) {
               : "inset-x-0 top-1/2 aspect-video -translate-y-1/2"
         }`}
       >
-        <InkLayer strokes={s.ink} portrait={sourcePortrait} />
+        <InkLayer strokes={isActiveSlide ? s.ink : []} portrait={sourcePortrait} />
         {/* Laser pointer: transform-positioned, a short linear glide smooths ~30 updates/s. */}
         <div className="pointer-events-none absolute inset-0 [container-type:size]">
           <AnimatePresence>

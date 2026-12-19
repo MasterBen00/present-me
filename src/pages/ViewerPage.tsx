@@ -6,6 +6,7 @@ import { Maximize, Minimize } from "../components/icons";
 import { InkLayer } from "../components/InkLayer";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { BrandMark } from "../components/Brand";
+import { CopyButton } from "../components/CopyButton";
 import { SlideRenderer } from "../components/SlideRenderer";
 import {
   HighlightedQuestion,
@@ -313,6 +314,11 @@ function Viewer({ code }: { code: string }) {
             onClick={() => setQaOpen(true)}
             className="hidden h-10 items-center gap-1.5 rounded-full bg-surface-2 px-3.5 text-sm font-medium text-fg hover:bg-surface-4 sm:inline-flex"
           />
+          <CopyButton
+            text={window.location.origin + window.location.pathname}
+            label="Copy viewer link"
+            className="hidden min-h-10 shrink-0 !rounded-full sm:inline-flex"
+          />
           <ThemeToggle className="!rounded-full" />
           <button
             onClick={switchLayout}
@@ -418,6 +424,11 @@ function Viewer({ code }: { code: string }) {
           >
             {shapeIcon} {switchLabel}
           </button>
+          <CopyButton
+            text={window.location.origin + window.location.pathname}
+            label="Copy viewer link"
+            className="h-12 w-full justify-center !rounded-full"
+          />
           {!portrait && (
             <p className="text-center text-xs text-subtle">
               Tip: turn your phone sideways for a bigger slide.
